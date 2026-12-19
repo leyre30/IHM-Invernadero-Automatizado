@@ -67,3 +67,35 @@ en QML y datos de demostración.
 Queda pendiente la integración con el simulador C++,
 el almacenamiento persistente del histórico de
 incidencias y la evaluación con usuarios.
+
+## Mejoras de usabilidad e interfaz
+
+Tras una revisión heurística y de los criterios de diseño
+de interfaces industriales, se han incorporado las siguientes
+mejoras:
+
+- Unificación de colores, botones y componentes.
+- Uso de fondos neutros y colores asociados a estados del sistema.
+- Adaptación de los controles a pantallas táctiles.
+- Validación de horarios, consignas y valores introducidos.
+- Confirmación de operaciones antes de aplicar cambios.
+- Bloqueo de controles no disponibles.
+- Gestión de alarmas según su prioridad y reconocimiento.
+- Información sobre causas, consecuencias y actuaciones.
+- Gráficas ambientales interactivas.
+- Filtrado y consulta del histórico de incidencias.
+
+## Estado actual del desarrollo
+
+La interfaz QML está implementada y permite navegar entre
+las siete pantallas y realizar operaciones con datos de
+demostración.
+
+Quedan pendientes:
+
+- Integración con el simulador mediante C++.
+- Sincronización de datos entre pantallas.
+- Almacenamiento persistente de históricos.
+- Validación final en ambas resoluciones.
+- Pruebas de los cuatro escenarios de fallo.
+- Evaluación con usuarios.
