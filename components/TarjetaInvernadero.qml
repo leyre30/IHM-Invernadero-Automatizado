@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -9,6 +8,14 @@ Rectangle {
     property var datos
     property bool compacto: false
 
+    // Estados preparados para el simulador
+    property bool critica: datos.critica === true
+    property bool sinDatos: datos.sinDatos === true
+    property bool temperaturaDisponible:
+        datos.temperaturaDisponible !== false
+    property bool humedadDisponible:
+        datos.humedadDisponible !== false
+
     signal verDetalles()
 
     Layout.fillWidth: true
@@ -16,8 +23,8 @@ Rectangle {
     Layout.preferredWidth: 1
     Layout.preferredHeight: compacto ? 350 : 430
 
-    color: "white"
-    border.color: "#c8d1cb"
+    color: "#ffffff"
+    border.color: "#c5cbd0"
     radius: 7
 
     ColumnLayout {
@@ -25,19 +32,20 @@ Rectangle {
         anchors.margins: tarjeta.compacto ? 10 : 16
         spacing: tarjeta.compacto ? 5 : 8
 
+        // IDENTIFICACIÓN DEL INVERNADERO
         Label {
             Layout.fillWidth: true
 
             text: "Invernadero " + tarjeta.datos.numero
             font.pixelSize: tarjeta.compacto ? 17 : 21
             font.bold: true
-            color: "#252b28"
+            color: "#263238"
         }
 
         Label {
             text: tarjeta.datos.cultivo
             font.pixelSize: tarjeta.compacto ? 13 : 15
-            color: "#68746c"
+            color: "#59636a"
         }
 
         // ESTADO DEL INVERNADERO
@@ -48,27 +56,46 @@ Rectangle {
 
             radius: 6
 
-            color: tarjeta.datos.averia
-                   ? "#fff1d5" : "#e7f2e9"
+            color: tarjeta.critica
+                   ? "#fce4e4"
+                   : tarjeta.datos.averia
+                     ? "#fff1d5"
+                     : tarjeta.sinDatos
+                       ? "#eeeeee"
+                       : "#e5f1e8"
 
-            border.color: tarjeta.datos.averia
-                          ? "#d5a84d" : "#8bb49a"
+            border.color: tarjeta.critica
+                          ? "#c62828"
+                          : tarjeta.datos.averia
+                            ? "#d5a84d"
+                            : tarjeta.sinDatos
+                              ? "#b0b0b0"
+                              : "#8bb49a"
 
             Label {
                 anchors.fill: parent
                 anchors.leftMargin: 10
                 anchors.rightMargin: 8
 
-                text: tarjeta.datos.averia
-                      ? "⚠  ALARMA ALTA"
-                      : "✓  Normal"
+                text: tarjeta.critica
+                      ? "⚠  ALARMA CRÍTICA"
+                      : tarjeta.datos.averia
+                        ? "⚠  ALARMA ALTA"
+                        : tarjeta.sinDatos
+                          ? "?  Sin datos"
+                          : "✓  Normal"
 
                 font.bold: true
                 font.pixelSize:
                     tarjeta.compacto ? 13 : 15
 
-                color: tarjeta.datos.averia
-                       ? "#805a16" : "#315c4d"
+                color: tarjeta.critica
+                       ? "#a52222"
+                       : tarjeta.datos.averia
+                         ? "#805a16"
+                         : tarjeta.sinDatos
+                           ? "#626262"
+                           : "#305b49"
 
                 verticalAlignment: Text.AlignVCenter
             }
@@ -86,14 +113,26 @@ Rectangle {
             Label {
                 text: "Temperatura interior"
                 font.pixelSize: tarjeta.compacto ? 12 : 14
-                color: "#252b28"
+                color: "#59636a"
             }
 
             Label {
-                text: tarjeta.datos.temperatura
+                text: tarjeta.temperaturaDisponible
+                      ? tarjeta.datos.temperatura
+                      : "— °C"
+
                 font.pixelSize: tarjeta.compacto ? 24 : 29
                 font.bold: true
-                color: "#252b28"
+
+                color: tarjeta.temperaturaDisponible
+                       ? "#263238" : "#626262"
+            }
+
+            Label {
+                visible: !tarjeta.temperaturaDisponible
+                text: "Sensor sin datos"
+                font.pixelSize: 12
+                color: "#626262"
             }
         }
 
@@ -105,14 +144,26 @@ Rectangle {
             Label {
                 text: "Humedad interior"
                 font.pixelSize: tarjeta.compacto ? 12 : 14
-                color: "#252b28"
+                color: "#59636a"
             }
 
             Label {
-                text: tarjeta.datos.humedad
+                text: tarjeta.humedadDisponible
+                      ? tarjeta.datos.humedad
+                      : "— %"
+
                 font.pixelSize: tarjeta.compacto ? 24 : 29
                 font.bold: true
-                color: "#252b28"
+
+                color: tarjeta.humedadDisponible
+                       ? "#263238" : "#626262"
+            }
+
+            Label {
+                visible: !tarjeta.humedadDisponible
+                text: "Sensor sin datos"
+                font.pixelSize: 12
+                color: "#626262"
             }
         }
 
@@ -120,7 +171,7 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 1
-            color: "#c8d1cb"
+            color: "#c5cbd0"
         }
 
         // ESTADO DEL RIEGO
@@ -130,7 +181,7 @@ Rectangle {
             text: "Riego: " + tarjeta.datos.riego
             font.pixelSize: tarjeta.compacto ? 12 : 14
             font.bold: true
-            color: "#252b28"
+            color: "#263238"
             wrapMode: Text.WordWrap
         }
 
@@ -141,8 +192,11 @@ Rectangle {
             text: "Equipos: " + tarjeta.datos.equipos
             font.pixelSize: tarjeta.compacto ? 12 : 14
 
-            color: tarjeta.datos.averia
-                   ? "#805a16" : "#252b28"
+            color: tarjeta.critica
+                   ? "#a52222"
+                   : tarjeta.datos.averia
+                     ? "#805a16"
+                     : "#263238"
 
             wrapMode: Text.WordWrap
         }
@@ -153,24 +207,37 @@ Rectangle {
 
         // BOTÓN VER DETALLES
         Button {
+            id: botonDetalles
+
             text: "Ver detalles"
 
             Layout.fillWidth: true
-            Layout.preferredHeight:
-                tarjeta.compacto ? 44 : 48
+            Layout.preferredHeight: 48
 
             onClicked: tarjeta.verDetalles()
 
             background: Rectangle {
-                color: "white"
-                border.color: "#c8d1cb"
                 radius: 5
+
+                color: botonDetalles.down
+                       ? "#263238"
+                       : botonDetalles.hovered
+                         ? "#465a64"
+                         : "#34454d"
+
+                border.color: botonDetalles.activeFocus
+                              ? "#90a4ae"
+                              : "#34454d"
+
+                border.width:
+                    botonDetalles.activeFocus ? 2 : 1
             }
 
             contentItem: Text {
-                text: "Ver detalles"
-                color: "#252b28"
+                text: botonDetalles.text
+                color: "#ffffff"
                 font.bold: true
+
                 font.pixelSize:
                     tarjeta.compacto ? 13 : 15
 

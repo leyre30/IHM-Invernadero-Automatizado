@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -17,7 +16,7 @@ RowLayout {
         text: "Invernadero seleccionado"
         font.pixelSize: selector.compacto ? 13 : 15
         font.bold: true
-        color: "#252b28"
+        color: "#263238"
     }
 
     Item {
@@ -28,13 +27,17 @@ RowLayout {
         model: [1, 2, 3]
 
         Button {
+            id: boton
+
             required property int modelData
+
+            property bool activo:
+                selector.seleccionado === modelData
 
             Layout.preferredWidth:
                 selector.compacto ? 48 : 58
 
-            Layout.preferredHeight:
-                selector.compacto ? 44 : 48
+            Layout.preferredHeight: 48
 
             text: String(modelData)
 
@@ -45,19 +48,33 @@ RowLayout {
             background: Rectangle {
                 radius: 5
 
-                color: selector.seleccionado === modelData
-                       ? "#315c4d" : "white"
+                color: boton.activo
+                       ? "#34454d"
+                       : boton.down
+                         ? "#d5dce0"
+                         : boton.hovered
+                           ? "#f2f4f5"
+                           : "#ffffff"
 
-                border.color: "#c8d1cb"
+                border.color: boton.activeFocus
+                              ? "#607d8b"
+                              : boton.activo
+                                ? "#34454d"
+                                : "#c5cbd0"
+
+                border.width: boton.activeFocus ? 2 : 1
             }
 
             contentItem: Text {
-                text: String(modelData)
+                text: boton.text
 
-                color: selector.seleccionado === modelData
-                       ? "white" : "#252b28"
+                color: boton.activo
+                       ? "#ffffff"
+                       : "#263238"
 
-                font.pixelSize: selector.compacto ? 14 : 16
+                font.pixelSize:
+                    selector.compacto ? 14 : 16
+
                 font.bold: true
 
                 horizontalAlignment: Text.AlignHCenter

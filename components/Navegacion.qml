@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -6,7 +5,7 @@ import QtQuick.Layouts
 Rectangle {
     id: navegacion
 
-    color: "#edf3ee"
+    color: "#e9ecef"
 
     property int currentIndex: 0
 
@@ -21,7 +20,7 @@ Rectangle {
             text: "NAVEGACIÓN"
             font.bold: true
             font.pixelSize: 13
-            color: "#68746c"
+            color: "#59636a"
             Layout.bottomMargin: 5
         }
 
@@ -37,11 +36,17 @@ Rectangle {
             ]
 
             Button {
+                id: boton
+
                 required property int index
                 required property string modelData
 
+                property bool seleccionado:
+                    navegacion.currentIndex === index
+
                 Layout.fillWidth: true
                 Layout.preferredHeight: 55
+                Layout.minimumHeight: 48
 
                 text: modelData
 
@@ -52,23 +57,51 @@ Rectangle {
                 background: Rectangle {
                     radius: 5
 
-                    color: navegacion.currentIndex === index
-                           ? "#315c4d" : "white"
+                    color: boton.seleccionado
+                           ? "#34454d"
+                           : boton.down
+                             ? "#d5dce0"
+                             : boton.hovered
+                               ? "#f2f4f5"
+                               : "#ffffff"
 
-                    border.color: "#c8d1cb"
+                    border.color: boton.activeFocus
+                                  ? "#607d8b"
+                                  : boton.seleccionado
+                                    ? "#34454d"
+                                    : "#c5cbd0"
+
+                    border.width: boton.activeFocus ? 2 : 1
+
+                    Rectangle {
+                        visible: boton.seleccionado
+
+                        anchors.left: parent.left
+                        anchors.leftMargin: 4
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        width: 4
+                        height: parent.height - 16
+                        radius: 2
+
+                        color: "#ffffff"
+                    }
                 }
 
                 contentItem: Text {
-                    text: modelData
+                    text: boton.text
 
-                    color: navegacion.currentIndex === index
-                           ? "white" : "#252b28"
+                    color: boton.seleccionado
+                           ? "#ffffff"
+                           : "#263238"
 
                     font.pixelSize: 14
                     font.bold: true
 
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
+
+                    wrapMode: Text.WordWrap
                 }
             }
         }
@@ -76,11 +109,12 @@ Rectangle {
         Item {
             Layout.fillHeight: true
         }
+    }
 
-        Label {
-            text: "Modo de demostración"
-            color: "#68746c"
-            font.pixelSize: 12
-        }
+    Rectangle {
+        anchors.right: parent.right
+        height: parent.height
+        width: 1
+        color: "#c5cbd0"
     }
 }
