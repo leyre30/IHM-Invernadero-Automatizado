@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -10,6 +9,7 @@ Item {
     property int margen: compacto ? 16 : 24
 
     // OPCIONES DE LOS FILTROS
+
     property var invernaderos: [
         "Todos",
         "Invernadero 1",
@@ -37,6 +37,7 @@ Item {
     ]
 
     // DATOS DE DEMOSTRACIÓN
+
     property var incidencias: [
         {
             incidencia: "Bomba averiada",
@@ -80,8 +81,16 @@ Item {
         }
     ]
 
+    property var resultados: filtrar()
+
     // FILTRAR INCIDENCIAS
+
     function filtrar() {
+
+        if (!filtroInvernadero ||
+            !filtroEquipo ||
+            !filtroPeriodo)
+            return []
 
         return incidencias.filter(function(item) {
 
@@ -95,6 +104,8 @@ Item {
                 item.categoria === filtroEquipo.currentText
 
             var coincidePeriodo = true
+
+            // LAS INCIDENCIAS ACTIVAS SIGUEN MOSTRÁNDOSE
 
             if (item.estado !== "ACTIVA") {
 
@@ -121,10 +132,52 @@ Item {
             return coincideInvernadero &&
                    coincideEquipo &&
                    coincidePeriodo
+
+        }).sort(function(a, b) {
+
+            // PRIMERO LAS INCIDENCIAS ACTIVAS
+
+            if (a.estado === "ACTIVA" &&
+                b.estado !== "ACTIVA")
+                return -1
+
+            if (b.estado === "ACTIVA" &&
+                a.estado !== "ACTIVA")
+                return 1
+
+            // DESPUÉS LAS MÁS RECIENTES
+
+            return fechaOrden(b.activacion) -
+                   fechaOrden(a.activacion)
         })
     }
 
-    // COMPONENTE REUTILIZABLE DE DESPLEGABLE
+    function fechaOrden(texto) {
+
+        var partes = texto.match(
+            /^(\d{1,2})\/(\d{1,2}) · (\d{2}):(\d{2})$/
+        )
+
+        if (!partes)
+            return 0
+
+        return new Date(
+            2026,
+            Number(partes[2]) - 1,
+            Number(partes[1]),
+            Number(partes[3]),
+            Number(partes[4])
+        ).getTime()
+    }
+
+    function restablecerFiltros() {
+        filtroInvernadero.currentIndex = 0
+        filtroEquipo.currentIndex = 0
+        filtroPeriodo.currentIndex = 1
+    }
+
+    // COMPONENTE DESPLEGABLE
+
     component Filtro: ComboBox {
         id: desplegable
 
@@ -133,7 +186,7 @@ Item {
         Layout.minimumWidth: 0
 
         Layout.preferredHeight:
-            pagina.compacto ? 44 : 52
+            pagina.compacto ? 48 : 52
 
         indicator: Text {
             x: desplegable.width - width - 12
@@ -141,18 +194,23 @@ Item {
 
             text: "▾"
             font.pixelSize: 16
-            color: "#252b28"
+            color: "#263238"
         }
 
         background: Rectangle {
-            color: "white"
-            border.color: "#bfc7c1"
-            radius: 4
+            color: "#ffffff"
+
+            border.color: desplegable.activeFocus
+                          ? "#607d8b" : "#c5cbd0"
+
+            border.width: desplegable.activeFocus ? 2 : 1
+
+            radius: 5
         }
 
         contentItem: Text {
             text: desplegable.displayText
-            color: "#252b28"
+            color: "#263238"
 
             font.pixelSize: pagina.compacto ? 13 : 16
 
@@ -164,9 +222,33 @@ Item {
 
             elide: Text.ElideRight
         }
+
+        delegate: ItemDelegate {
+            required property string modelData
+            required property int index
+
+            width: desplegable.width
+            height: 48
+
+            highlighted:
+                desplegable.highlightedIndex === index
+
+            contentItem: Text {
+                text: modelData
+
+                font.pixelSize: 14
+                color: "#263238"
+
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+
+                wrapMode: Text.WordWrap
+            }
+        }
     }
 
-    // COMPONENTE REUTILIZABLE DE CELDA
+    // COMPONENTE CELDA
+
     component Celda: Text {
 
         property real proporcion: 1
@@ -176,14 +258,22 @@ Item {
         Layout.minimumWidth: 0
 
         font.pixelSize: pagina.compacto ? 12 : 15
-        color: "#252b28"
+        color: "#263238"
 
         verticalAlignment: Text.AlignVCenter
 
         wrapMode: Text.WordWrap
     }
 
+    // FONDO GENERAL
+
+    Rectangle {
+        anchors.fill: parent
+        color: "#f4f5f6"
+    }
+
     // INTERFAZ PRINCIPAL
+
     ScrollView {
         id: scroll
 
@@ -197,23 +287,28 @@ Item {
 
         ColumnLayout {
             width: scroll.availableWidth
-            spacing: pagina.compacto ? 16 : 24
+
+            spacing: pagina.compacto ? 12 : 20
 
             // TÍTULO
+
             Label {
                 text: "Histórico de incidencias"
 
                 font.pixelSize: pagina.compacto ? 24 : 30
                 font.bold: true
-                color: "#252b28"
+                color: "#263238"
             }
 
             // FILTROS SUPERIORES
+
             RowLayout {
                 Layout.fillWidth: true
+
                 spacing: pagina.compacto ? 12 : 24
 
-                // FILTRO INVERNADERO
+                // INVERNADERO
+
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 29
@@ -223,18 +318,21 @@ Item {
 
                     Label {
                         text: "Invernadero"
+
                         font.pixelSize: pagina.compacto ? 14 : 17
-                        color: "#252b28"
+                        color: "#263238"
                     }
 
                     Filtro {
                         id: filtroInvernadero
+
                         model: pagina.invernaderos
                         currentIndex: 0
                     }
                 }
 
-                // FILTRO EQUIPOS
+                // EQUIPOS
+
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 33
@@ -244,18 +342,21 @@ Item {
 
                     Label {
                         text: "Equipos"
+
                         font.pixelSize: pagina.compacto ? 14 : 17
-                        color: "#252b28"
+                        color: "#263238"
                     }
 
                     Filtro {
                         id: filtroEquipo
+
                         model: pagina.equipos
                         currentIndex: 0
                     }
                 }
 
-                // FILTRO PERIODO
+                // PERIODO
+
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 33
@@ -265,31 +366,100 @@ Item {
 
                     Label {
                         text: "Periodo"
+
                         font.pixelSize: pagina.compacto ? 14 : 17
-                        color: "#252b28"
+                        color: "#263238"
                     }
 
                     Filtro {
                         id: filtroPeriodo
+
                         model: pagina.periodos
                         currentIndex: 1
                     }
                 }
             }
 
+            // RESUMEN DE RESULTADOS
+
+            RowLayout {
+                Layout.fillWidth: true
+
+                Label {
+                    Layout.fillWidth: true
+
+                    text: pagina.resultados.length +
+                          (pagina.resultados.length === 1
+                           ? " incidencia encontrada"
+                           : " incidencias encontradas")
+
+                    font.pixelSize: pagina.compacto ? 13 : 15
+                    font.bold: true
+                    color: "#263238"
+                }
+
+                Button {
+                    id: botonRestablecer
+
+                    text: "Restablecer filtros"
+
+                    Layout.preferredWidth:
+                        pagina.compacto ? 155 : 190
+
+                    Layout.preferredHeight: 48
+
+                    enabled:
+                        filtroInvernadero.currentIndex !== 0 ||
+                        filtroEquipo.currentIndex !== 0 ||
+                        filtroPeriodo.currentIndex !== 1
+
+                    onClicked: pagina.restablecerFiltros()
+
+                    background: Rectangle {
+                        color: !botonRestablecer.enabled
+                               ? "#e2e5e7"
+                               : botonRestablecer.down
+                                 ? "#d5dce0"
+                                 : botonRestablecer.hovered
+                                   ? "#f2f4f5"
+                                   : "#ffffff"
+
+                        border.color:
+                            botonRestablecer.activeFocus
+                            ? "#607d8b" : "#c5cbd0"
+
+                        border.width:
+                            botonRestablecer.activeFocus ? 2 : 1
+
+                        radius: 5
+                    }
+
+                    contentItem: Text {
+                        text: botonRestablecer.text
+
+                        color: botonRestablecer.enabled
+                               ? "#263238" : "#68747b"
+
+                        font.bold: true
+                        font.pixelSize: pagina.compacto ? 12 : 14
+
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+
             // CONTENEDOR DE LA TABLA
+
             Rectangle {
                 Layout.fillWidth: true
 
-                Layout.preferredHeight: Math.max(
-                    tabla.implicitHeight + 10,
-                    scroll.availableHeight -
-                    (pagina.compacto ? 135 : 170)
-                )
+                Layout.preferredHeight:
+                    tabla.implicitHeight + 16
 
-                color: "white"
-                border.color: "#bfc7c1"
-                radius: 5
+                color: "#ffffff"
+                border.color: "#c5cbd0"
+                radius: 7
 
                 ColumnLayout {
                     id: tabla
@@ -297,59 +467,63 @@ Item {
                     anchors.top: parent.top
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.margins: 5
+                    anchors.margins: 8
 
-                    spacing: 3
+                    spacing: 4
 
-                    // CABECERA DE LA TABLA
-                    RowLayout {
+                    // CABECERA
+
+                    Rectangle {
                         Layout.fillWidth: true
+
                         Layout.preferredHeight:
-                            pagina.compacto ? 38 : 45
+                            pagina.compacto ? 44 : 50
 
-                        Layout.leftMargin: 5
-                        Layout.rightMargin: 5
+                        color: "#e9ecef"
+                        border.color: "#c5cbd0"
+                        radius: 4
 
-                        spacing: 8
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
 
-                        Celda {
-                            text: "Incidencia"
-                            proporcion: 21
-                        }
+                            spacing: 8
 
-                        Celda {
-                            text: "Invernadero"
-                            proporcion: 13
-                        }
+                            Repeater {
+                                model: [
+                                    "Incidencia",
+                                    "Invernadero",
+                                    "Equipo",
+                                    "Activación",
+                                    "Finalización",
+                                    "Estado"
+                                ]
 
-                        Celda {
-                            text: "Equipo"
-                            proporcion: 14
-                        }
+                                delegate: Celda {
+                                    required property int index
+                                    required property string modelData
 
-                        Celda {
-                            text: "Activación"
-                            proporcion: 19
-                        }
+                                    text: modelData
 
-                        Celda {
-                            text: "Finalización"
-                            proporcion: 18
-                        }
+                                    proporcion:
+                                        [21, 13, 14, 19, 18, 15][index]
 
-                        Celda {
-                            text: "Estado"
-                            proporcion: 15
+                                    font.bold: true
+                                }
+                            }
                         }
                     }
 
                     // FILAS DE INCIDENCIAS
+
                     Repeater {
                         id: listado
 
-                        model: pagina.filtrar()
+                        model: pagina.resultados
 
                         delegate: Rectangle {
+                            id: fila
 
                             required property var modelData
                             required property int index
@@ -357,62 +531,104 @@ Item {
                             Layout.fillWidth: true
 
                             Layout.preferredHeight:
-                                pagina.compacto ? 52 : 62
+                                pagina.compacto ? 56 : 64
 
                             color: index % 2 === 0
                                    ? "#ffffff"
-                                   : "#f4f6f4"
+                                   : "#f4f5f6"
 
-                            border.color: "#bfc7c1"
+                            border.color: "#c5cbd0"
                             radius: 4
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 5
-                                anchors.rightMargin: 5
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
 
                                 spacing: 8
 
                                 Celda {
-                                    text: modelData.incidencia
+                                    text: fila.modelData.incidencia
                                     proporcion: 21
+                                    font.bold: true
                                 }
 
                                 Celda {
                                     text: "Inv. " +
-                                          modelData.invernadero
+                                          fila.modelData.invernadero
 
                                     proporcion: 13
                                 }
 
                                 Celda {
-                                    text: modelData.equipo
+                                    text: fila.modelData.equipo
                                     proporcion: 14
                                 }
 
                                 Celda {
-                                    text: modelData.activacion
+                                    text: fila.modelData.activacion
                                     proporcion: 19
                                 }
 
                                 Celda {
-                                    text: modelData.finalizacion
+                                    text: fila.modelData.finalizacion
                                     proporcion: 18
                                 }
 
-                                Celda {
-                                    text: modelData.estado
-                                    proporcion: 15
+                                // ESTADO
 
-                                    color: modelData.estado === "ACTIVA"
-                                           ? "#a33b36"
-                                           : "#252b28"
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 15
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredHeight: 34
+
+                                    radius: 4
+
+                                    color:
+                                        fila.modelData.estado === "ACTIVA"
+                                        ? "#fff1d5"
+                                        : "#e9ecef"
+
+                                    border.color:
+                                        fila.modelData.estado === "ACTIVA"
+                                        ? "#d5a84d"
+                                        : "#c5cbd0"
+
+                                    Label {
+                                        anchors.fill: parent
+                                        anchors.margins: 3
+
+                                        text:
+                                            fila.modelData.estado === "ACTIVA"
+                                            ? "⚠ ACTIVA"
+                                            : "Finalizada"
+
+                                        color:
+                                            fila.modelData.estado === "ACTIVA"
+                                            ? "#805a16"
+                                            : "#59636a"
+
+                                        font.bold: true
+
+                                        font.pixelSize:
+                                            pagina.compacto ? 11 : 13
+
+                                        horizontalAlignment:
+                                            Text.AlignHCenter
+
+                                        verticalAlignment:
+                                            Text.AlignVCenter
+
+                                        wrapMode: Text.WordWrap
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // MENSAJE SI NO HAY RESULTADOS
+                    // SIN RESULTADOS
+
                     Label {
                         Layout.fillWidth: true
                         Layout.topMargin: 24
@@ -423,12 +639,50 @@ Item {
                         text: "No hay incidencias para los filtros seleccionados."
 
                         font.pixelSize: pagina.compacto ? 13 : 16
-                        color: "#68746c"
+                        color: "#59636a"
 
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
                     }
                 }
+            }
+
+            // INFORMACIÓN SOBRE EL FILTRADO
+
+            Rectangle {
+                Layout.fillWidth: true
+
+                Layout.preferredHeight:
+                    aviso.implicitHeight + 20
+
+                color: "#e9ecef"
+                radius: 5
+
+                Label {
+                    id: aviso
+
+                    anchors.fill: parent
+                    anchors.margins: 10
+
+                    text: "Las incidencias activas se muestran " +
+                          "aunque su fecha de activación sea anterior " +
+                          "al periodo seleccionado."
+
+                    font.pixelSize: pagina.compacto ? 12 : 14
+                    color: "#59636a"
+
+                    verticalAlignment: Text.AlignVCenter
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+
+                text: "Datos de demostración."
+
+                font.pixelSize: 11
+                color: "#59636a"
             }
         }
     }

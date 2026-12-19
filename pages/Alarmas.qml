@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -9,14 +8,67 @@ Item {
     property bool compacto: width < 1000 || height < 650
     property int margen: compacto ? 16 : 24
 
-    // VENTANA DE DETALLE CONECTADA
-    DetalleAlarma {
-        id: detalleAlarma
-        compacto: pagina.compacto
+    // ALARMAS DE DEMOSTRACIÓN
+
+    property var alarmas: [
+        {
+            prioridad: "Alta",
+            incidencia: "Bomba averiada",
+            lugar: "Invernadero 3\nBomba 1",
+            desde: "5/12 · 08:15",
+            reconocida: false
+        }
+    ]
+
+    property int alarmaSeleccionada: 0
+
+    // ORDENACIÓN POR PRIORIDAD
+
+    function nivelPrioridad(prioridad) {
+        if (prioridad === "Crítica")
+            return 3
+
+        if (prioridad === "Alta")
+            return 2
+
+        return 1
     }
 
-    // CELDA REUTILIZABLE DE LA TABLA
+    property var alarmasOrdenadas: alarmas.slice().sort(
+        function(a, b) {
+            return nivelPrioridad(b.prioridad)
+                   - nivelPrioridad(a.prioridad)
+        }
+    )
+
+    // RECONOCER ALARMA SIN ELIMINARLA
+
+    function reconocerAlarma() {
+        var copia = JSON.parse(JSON.stringify(alarmas))
+
+        if (alarmaSeleccionada >= 0 &&
+                alarmaSeleccionada < copia.length) {
+
+            copia[alarmaSeleccionada].reconocida = true
+            alarmas = copia
+        }
+    }
+
+    // VENTANA DE DETALLE
+
+    DetalleAlarma {
+        id: detalleAlarma
+
+        compacto: pagina.compacto
+
+        onAlarmaReconocida: pagina.reconocerAlarma()
+    }
+
+    // CELDA REUTILIZABLE
+
     component Celda: Rectangle {
+        id: celda
+
         property string texto: ""
         property bool cabecera: false
 
@@ -24,16 +76,18 @@ Item {
         Layout.fillHeight: true
         Layout.minimumWidth: 0
 
-        color: cabecera ? "#edf2ee" : "white"
-        border.color: "#bfc7c1"
+        color: cabecera ? "#e9ecef" : "#ffffff"
+        border.color: "#c5cbd0"
         radius: 4
 
         Label {
             anchors.fill: parent
             anchors.margins: 8
 
-            text: parent.texto
-            color: "#252b28"
+            text: celda.texto
+
+            color: "#263238"
+            font.bold: celda.cabecera
             font.pixelSize: pagina.compacto ? 13 : 16
 
             verticalAlignment: Text.AlignVCenter
@@ -42,20 +96,37 @@ Item {
     }
 
     // ETIQUETA DE PRIORIDAD
+
     component Prioridad: Rectangle {
+        id: etiquetaPrioridad
+
         property string texto: ""
-        property color colorTexto: "#252b28"
+        property color colorTexto: "#263238"
 
         radius: 4
-        border.color: "#bfc7c1"
+        border.color: "#c5cbd0"
 
         Label {
-            anchors.centerIn: parent
+            anchors.fill: parent
+            anchors.margins: 4
 
-            text: parent.texto
-            color: parent.colorTexto
+            text: etiquetaPrioridad.texto
+            color: etiquetaPrioridad.colorTexto
+
+            font.bold: true
             font.pixelSize: pagina.compacto ? 13 : 16
+
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.WordWrap
         }
+    }
+
+    // FONDO GENERAL
+
+    Rectangle {
+        anchors.fill: parent
+        color: "#f4f5f6"
     }
 
     ScrollView {
@@ -74,195 +145,378 @@ Item {
             spacing: pagina.compacto ? 12 : 18
 
             // TÍTULO
+
             Label {
                 text: "Alarmas activas"
+
                 font.pixelSize: pagina.compacto ? 24 : 29
                 font.bold: true
-                color: "#252b28"
+                color: "#263238"
             }
 
             Label {
                 text: "Ordenadas por prioridad"
+
                 font.pixelSize: pagina.compacto ? 14 : 16
-                color: "#252b28"
+                color: "#59636a"
             }
 
-            // TABLA DE ALARMAS
+            // RESUMEN DE ALARMAS
+
+            Label {
+                text: pagina.alarmas.length +
+                      (pagina.alarmas.length === 1
+                       ? " alarma activa"
+                       : " alarmas activas") +
+                      " · " +
+                      pagina.alarmas.filter(function(a) {
+                          return !a.reconocida
+                      }).length +
+                      " pendientes de reconocimiento"
+
+                font.pixelSize: pagina.compacto ? 12 : 14
+                font.bold: true
+                color: "#263238"
+            }
+
+            // TABLA
+
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 0
 
                 // CABECERA
+
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 40
                     spacing: 0
 
-                    Celda {
-                        texto: "Prioridad"
-                        cabecera: true
-                        Layout.preferredWidth: 15
-                    }
+                    Repeater {
+                        model: [
+                            "Prioridad",
+                            "Incidencia",
+                            "Lugar",
+                            "Desde",
+                            "Acción"
+                        ]
 
-                    Celda {
-                        texto: "Incidencia"
-                        cabecera: true
-                        Layout.preferredWidth: 23
-                    }
+                        delegate: Celda {
+                            required property int index
+                            required property string modelData
 
-                    Celda {
-                        texto: "Lugar"
-                        cabecera: true
-                        Layout.preferredWidth: 24
-                    }
+                            texto: modelData
+                            cabecera: true
 
-                    Celda {
-                        texto: "Desde"
-                        cabecera: true
-                        Layout.preferredWidth: 18
-                    }
-
-                    Celda {
-                        cabecera: true
-                        Layout.preferredWidth: 20
+                            Layout.preferredWidth:
+                                [15, 23, 24, 18, 20][index]
+                        }
                     }
                 }
 
-                // ALARMA ACTIVA
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: pagina.compacto ? 78 : 95
-                    spacing: 0
+                // ALARMAS ACTIVAS
 
-                    Celda {
-                        Layout.preferredWidth: 15
+                Repeater {
+                    model: pagina.alarmasOrdenadas
 
-                        Prioridad {
-                            anchors.centerIn: parent
+                    delegate: RowLayout {
+                        id: fila
 
-                            width: parent.width - 16
-                            height: 36
+                        required property var modelData
 
-                            texto: "⚠ Alta"
-                            color: "#fff1d5"
-                            colorTexto: "#805b00"
-                        }
-                    }
+                        Layout.fillWidth: true
 
-                    Celda {
-                        texto: "Bomba averiada"
-                        Layout.preferredWidth: 23
-                    }
+                        Layout.preferredHeight:
+                            pagina.compacto ? 88 : 105
 
-                    Celda {
-                        texto: "Invernadero 3\nBomba 1"
-                        Layout.preferredWidth: 24
-                    }
+                        spacing: 0
 
-                    Celda {
-                        texto: "5/12 · 08:15"
-                        Layout.preferredWidth: 18
-                    }
+                        // PRIORIDAD
 
-                    Celda {
-                        Layout.preferredWidth: 20
+                        Celda {
+                            Layout.preferredWidth: 15
 
-                        Button {
-                            id: botonDetalle
+                            Prioridad {
+                                anchors.centerIn: parent
 
-                            anchors.centerIn: parent
+                                width: parent.width - 12
+                                height: 40
 
-                            width: parent.width - 16
-                            height: 44
+                                texto:
+                                    fila.modelData.prioridad === "Crítica"
+                                    ? "⚠ Crítica"
+                                    : fila.modelData.prioridad === "Alta"
+                                      ? "⚠ Alta"
+                                      : "? Sin datos"
 
-                            text: "Ver detalle"
+                                color:
+                                    fila.modelData.prioridad === "Crítica"
+                                    ? "#fce4e4"
+                                    : fila.modelData.prioridad === "Alta"
+                                      ? "#fff1d5"
+                                      : "#eeeeee"
 
-                            // ABRIR VENTANA EMERGENTE
-                            onClicked: detalleAlarma.open()
+                                colorTexto:
+                                    fila.modelData.prioridad === "Crítica"
+                                    ? "#a52222"
+                                    : fila.modelData.prioridad === "Alta"
+                                      ? "#805a16"
+                                      : "#626262"
 
-                            background: Rectangle {
-                                color: botonDetalle.down
-                                       ? "#edf2ee" : "white"
-
-                                border.color: "#bfc7c1"
-                                radius: 4
+                                border.color:
+                                    fila.modelData.prioridad === "Crítica"
+                                    ? "#c62828"
+                                    : fila.modelData.prioridad === "Alta"
+                                      ? "#d5a84d"
+                                      : "#b0b0b0"
                             }
+                        }
 
-                            contentItem: Text {
-                                text: botonDetalle.text
-                                color: "#252b28"
+                        // INCIDENCIA Y RECONOCIMIENTO
 
-                                font.pixelSize:
-                                    pagina.compacto ? 13 : 16
+                        Celda {
+                            Layout.preferredWidth: 23
 
-                                horizontalAlignment:
-                                    Text.AlignHCenter
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 8
 
-                                verticalAlignment:
-                                    Text.AlignVCenter
+                                spacing: 4
+
+                                Label {
+                                    Layout.fillWidth: true
+
+                                    text: fila.modelData.incidencia
+
+                                    font.bold: true
+                                    font.pixelSize:
+                                        pagina.compacto ? 13 : 16
+
+                                    color: "#263238"
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+
+                                    text: fila.modelData.reconocida
+                                          ? "✓ Reconocida"
+                                          : "Pendiente de reconocer"
+
+                                    font.pixelSize:
+                                        pagina.compacto ? 11 : 13
+
+                                    color: fila.modelData.reconocida
+                                           ? "#59636a" : "#805a16"
+
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+
+                        // LUGAR
+
+                        Celda {
+                            texto: fila.modelData.lugar
+                            Layout.preferredWidth: 24
+                        }
+
+                        // ACTIVACIÓN
+
+                        Celda {
+                            texto: fila.modelData.desde
+                            Layout.preferredWidth: 18
+                        }
+
+                        // VER DETALLE
+
+                        Celda {
+                            Layout.preferredWidth: 20
+
+                            Button {
+                                id: botonDetalle
+
+                                anchors.centerIn: parent
+
+                                width: parent.width - 16
+                                height: 48
+
+                                text: "Ver detalle"
+
+                                onClicked: {
+                                    pagina.alarmaSeleccionada =
+                                        pagina.alarmas.indexOf(
+                                            fila.modelData
+                                        )
+
+                                    detalleAlarma.reconocida =
+                                        fila.modelData.reconocida
+
+                                    detalleAlarma.open()
+                                }
+
+                                background: Rectangle {
+                                    radius: 5
+
+                                    color: botonDetalle.down
+                                           ? "#263238"
+                                           : botonDetalle.hovered
+                                             ? "#465a64"
+                                             : "#34454d"
+
+                                    border.color:
+                                        botonDetalle.activeFocus
+                                        ? "#90a4ae" : "#34454d"
+
+                                    border.width:
+                                        botonDetalle.activeFocus ? 2 : 1
+                                }
+
+                                contentItem: Text {
+                                    text: botonDetalle.text
+
+                                    color: "#ffffff"
+                                    font.bold: true
+
+                                    font.pixelSize:
+                                        pagina.compacto ? 13 : 16
+
+                                    horizontalAlignment:
+                                        Text.AlignHCenter
+
+                                    verticalAlignment:
+                                        Text.AlignVCenter
+                                }
                             }
                         }
                     }
                 }
             }
 
-            Item {
-                Layout.preferredHeight: 4
+            // MENSAJE SIN ALARMAS
+
+            Rectangle {
+                visible: pagina.alarmas.length === 0
+
+                Layout.fillWidth: true
+                Layout.preferredHeight: 55
+
+                color: "#e5f1e8"
+                border.color: "#8bb49a"
+                radius: 5
+
+                Label {
+                    anchors.fill: parent
+                    anchors.margins: 10
+
+                    text: "✓ No hay alarmas activas"
+
+                    font.bold: true
+                    font.pixelSize: 15
+                    color: "#305b49"
+
+                    verticalAlignment: Text.AlignVCenter
+                }
             }
 
             Label {
+                visible: pagina.alarmas.length > 0
+
                 text: "No hay más alarmas activas"
+
                 font.pixelSize: pagina.compacto ? 14 : 16
-                color: "#252b28"
+                color: "#59636a"
             }
 
-            Item {
-                Layout.preferredHeight: 4
+            // INFORMACIÓN SOBRE RECONOCIMIENTO
+
+            Rectangle {
+                Layout.fillWidth: true
+
+                Layout.preferredHeight:
+                    aviso.implicitHeight + 20
+
+                color: "#e9ecef"
+                radius: 5
+
+                Label {
+                    id: aviso
+
+                    anchors.fill: parent
+                    anchors.margins: 10
+
+                    text: "Reconocer una alarma indica que el usuario " +
+                          "ha sido informado. La alarma permanecerá " +
+                          "activa hasta que se resuelva la incidencia."
+
+                    font.pixelSize: pagina.compacto ? 12 : 14
+                    color: "#59636a"
+
+                    verticalAlignment: Text.AlignVCenter
+                    wrapMode: Text.WordWrap
+                }
             }
 
-            // LEYENDA DE COLORES
+            // LEYENDA
+
+            Label {
+                text: "Leyenda de estados"
+
+                font.pixelSize: pagina.compacto ? 14 : 16
+                font.bold: true
+                color: "#263238"
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 spacing: pagina.compacto ? 10 : 14
 
                 Prioridad {
-                    Layout.preferredWidth: pagina.compacto ? 130 : 160
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 1
                     Layout.preferredHeight: 44
 
                     texto: "✓ Normal"
-                    color: "#e1f0e3"
-                    colorTexto: "#315c4d"
+                    color: "#e5f1e8"
+                    colorTexto: "#305b49"
+                    border.color: "#8bb49a"
                 }
 
                 Prioridad {
-                    Layout.preferredWidth: pagina.compacto ? 130 : 160
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 1
                     Layout.preferredHeight: 44
 
-                    texto: "⚠ Alerta"
+                    texto: "⚠ Alta"
                     color: "#fff1d5"
-                    colorTexto: "#805b00"
+                    colorTexto: "#805a16"
+                    border.color: "#d5a84d"
                 }
 
                 Prioridad {
-                    Layout.preferredWidth: pagina.compacto ? 130 : 160
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 1
                     Layout.preferredHeight: 44
 
-                    texto: "● Crítica"
-                    color: "#fbe1e1"
-                    colorTexto: "#a52525"
+                    texto: "⚠ Crítica"
+                    color: "#fce4e4"
+                    colorTexto: "#a52222"
+                    border.color: "#c62828"
                 }
 
                 Prioridad {
-                    Layout.preferredWidth: pagina.compacto ? 130 : 160
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 1
                     Layout.preferredHeight: 44
 
                     texto: "? Sin datos"
-                    color: "#e9ecea"
-                    colorTexto: "#68746c"
-                }
-
-                Item {
-                    Layout.fillWidth: true
+                    color: "#eeeeee"
+                    colorTexto: "#626262"
+                    border.color: "#b0b0b0"
                 }
             }
         }

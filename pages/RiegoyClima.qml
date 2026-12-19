@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -13,13 +12,12 @@ Item {
 
     property bool compacto: width < 1000 || height < 650
     property int margen: compacto ? 16 : 24
-    property int alturaCampo: compacto ? 44 : 50
+    property int alturaCampo: compacto ? 48 : 50
 
     signal cambiarInvernadero(int numero)
 
     property int sectorSeleccionado: 0
     property int variableSeleccionada: 0
-
     property bool cambiosGuardados: false
 
     // DATOS DE DEMOSTRACIÓN
@@ -70,18 +68,51 @@ Item {
 
     property real consignaActual:
         consignas[invernaderoSeleccionado - 1]
-        [variableSeleccionada]
+                 [variableSeleccionada]
+
+    property var programacionActual:
+        programaciones[invernaderoSeleccionado - 1]
+                      [sectorSeleccionado]
+
+    // Límites provisionales de demostración
+
+    property real minimoConsigna:
+        unidadConsigna === "°C" ? -20 : 0
+
+    property real maximoConsigna:
+        unidadConsigna === "W/m²" ? 1500
+        : unidadConsigna === "%" ? 100 : 60
+
+    // VALIDACIÓN
+
+    property bool horaValida:
+        /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(campoHora.text)
+
+    property bool duracionValida:
+        campoDuracion.acceptableInput &&
+        Number(campoDuracion.text) >= 1 &&
+        Number(campoDuracion.text) <= 180
+
+    property real nuevaConsigna:
+        Number(campoConsigna.text.replace(",", "."))
+
+    property bool consignaValida:
+        /^-?\d+([.,]\d{1,2})?$/.test(campoConsigna.text)
+        && nuevaConsigna >= minimoConsigna
+        && nuevaConsigna <= maximoConsigna
+
+    property bool riegoModificado:
+        campoHora.text !== programacionActual.hora
+        || Number(campoDuracion.text) !== programacionActual.duracion
+
+    property bool climaModificado:
+        nuevaConsigna !== consignaActual
 
     // FUNCIONES
 
     function cargarRiego() {
-        var datos = programaciones
-            [invernaderoSeleccionado - 1]
-            [sectorSeleccionado]
-
-        campoHora.text = datos.hora
-        campoDuracion.text = String(datos.duracion)
-
+        campoHora.text = programacionActual.hora
+        campoDuracion.text = String(programacionActual.duracion)
         cambiosGuardados = false
     }
 
@@ -91,26 +122,28 @@ Item {
     }
 
     function guardarRiego() {
-        var copia = JSON.parse(
-                    JSON.stringify(programaciones))
+        if (!horaValida || !duracionValida || !riegoModificado)
+            return
 
-        copia[invernaderoSeleccionado - 1]
-             [sectorSeleccionado] = {
-                 hora: campoHora.text,
-                 duracion: Number(campoDuracion.text)
-             }
+        var copia = JSON.parse(JSON.stringify(programaciones))
+
+        copia[invernaderoSeleccionado - 1][sectorSeleccionado] = {
+            hora: campoHora.text,
+            duracion: Number(campoDuracion.text)
+        }
 
         programaciones = copia
         cambiosGuardados = true
     }
 
     function guardarClima() {
-        var copia = JSON.parse(
-                    JSON.stringify(consignas))
+        if (!consignaValida || !climaModificado)
+            return
+
+        var copia = JSON.parse(JSON.stringify(consignas))
 
         copia[invernaderoSeleccionado - 1]
-             [variableSeleccionada] =
-                Number(campoConsigna.text.replace(",", "."))
+             [variableSeleccionada] = nuevaConsigna
 
         consignas = copia
         cambiosGuardados = true
@@ -130,42 +163,35 @@ Item {
 
     // COMPONENTES REUTILIZABLES
 
-    component BotonVerde: Button {
-        id: botonVerde
+    component BotonAccion: Button {
+        id: boton
+
+        property bool principal: true
 
         Layout.preferredHeight: pagina.alturaCampo
 
         background: Rectangle {
             radius: 5
-            color: botonVerde.enabled
-                   ? "#315c4d" : "#a8b5ae"
+
+            color: !boton.enabled ? "#e2e5e7"
+                   : boton.principal
+                     ? (boton.down ? "#263238"
+                        : boton.hovered ? "#465a64" : "#34454d")
+                     : (boton.down ? "#d5dce0"
+                        : boton.hovered ? "#f2f4f5" : "#ffffff")
+
+            border.color: boton.activeFocus
+                          ? "#90a4ae" : "#c5cbd0"
+
+            border.width: boton.activeFocus ? 2 : 1
         }
 
         contentItem: Text {
-            text: botonVerde.text
-            color: "white"
-            font.bold: true
-            font.pixelSize: 14
+            text: boton.text
 
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-    }
+            color: !boton.enabled ? "#68747b"
+                   : boton.principal ? "#ffffff" : "#263238"
 
-    component BotonBlanco: Button {
-        id: botonBlanco
-
-        Layout.preferredHeight: pagina.alturaCampo
-
-        background: Rectangle {
-            radius: 5
-            color: "white"
-            border.color: "#c8d1cb"
-        }
-
-        contentItem: Text {
-            text: botonBlanco.text
-            color: "#252b28"
             font.bold: true
             font.pixelSize: 14
 
@@ -179,27 +205,81 @@ Item {
 
         font.pixelSize: pagina.compacto ? 13 : 16
         font.bold: true
-        color: "#252b28"
+        color: "#263238"
 
         wrapMode: Text.WordWrap
     }
 
+    component Ayuda: Label {
+        Layout.fillWidth: true
+
+        font.pixelSize: pagina.compacto ? 11 : 13
+        color: "#59636a"
+
+        wrapMode: Text.WordWrap
+    }
+
+    component Grupo: ColumnLayout {
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.minimumWidth: 0
+
+        spacing: 6
+    }
+
     component Campo: TextField {
+        id: campo
+
+        property bool valido: true
+
         Layout.fillWidth: true
         Layout.preferredHeight: pagina.alturaCampo
 
         font.pixelSize: pagina.compacto ? 14 : 16
         font.bold: true
+        color: "#263238"
 
-        color: "#252b28"
+        selectByMouse: true
 
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
 
         background: Rectangle {
-            color: "white"
             radius: 5
-            border.color: "#c8d1cb"
+            color: "#ffffff"
+
+            border.color: !campo.valido
+                          ? "#c62828"
+                          : campo.activeFocus
+                            ? "#607d8b" : "#c5cbd0"
+
+            border.width:
+                campo.activeFocus || !campo.valido ? 2 : 1
+        }
+    }
+
+    component Lectura: Rectangle {
+        id: lectura
+
+        property string valor: ""
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: pagina.alturaCampo
+
+        color: "#f0f2f3"
+        border.color: "#c5cbd0"
+        radius: 5
+
+        Label {
+            anchors.fill: parent
+
+            text: lectura.valor
+            color: "#263238"
+            font.bold: true
+            font.pixelSize: pagina.compacto ? 15 : 18
+
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
         }
     }
 
@@ -212,9 +292,13 @@ Item {
         font.pixelSize: pagina.compacto ? 13 : 15
 
         background: Rectangle {
-            color: "white"
-            border.color: "#c8d1cb"
+            color: "#ffffff"
             radius: 5
+
+            border.color: desplegable.activeFocus
+                          ? "#607d8b" : "#c5cbd0"
+
+            border.width: desplegable.activeFocus ? 2 : 1
         }
 
         indicator: Text {
@@ -222,19 +306,19 @@ Item {
             y: (desplegable.height - height) / 2
 
             text: "▾"
-            color: "#252b28"
-            font.pixelSize: 13
+            color: "#263238"
+            font.pixelSize: 16
         }
 
         contentItem: Text {
             text: desplegable.displayText
 
-            color: "#252b28"
+            color: "#263238"
             font.bold: true
             font.pixelSize: pagina.compacto ? 13 : 15
 
             leftPadding: 8
-            rightPadding: 22
+            rightPadding: 24
 
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -247,27 +331,30 @@ Item {
             required property int index
 
             width: desplegable.width
-            height: 44
+            height: 48
+
+            highlighted:
+                desplegable.highlightedIndex === index
 
             contentItem: Text {
                 text: modelData
-                color: "#252b28"
-
-                font.pixelSize:
-                    pagina.compacto ? 13 : 15
+                color: "#263238"
+                font.pixelSize: pagina.compacto ? 13 : 15
 
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
 
                 elide: Text.ElideRight
             }
-
-            highlighted:
-                desplegable.highlightedIndex === index
         }
     }
 
-    // INTERFAZ PRINCIPAL
+    // FONDO GENERAL
+
+    Rectangle {
+        anchors.fill: parent
+        color: "#f4f5f6"
+    }
 
     ScrollView {
         id: scroll
@@ -282,7 +369,6 @@ Item {
 
         ColumnLayout {
             width: scroll.availableWidth
-
             spacing: pagina.compacto ? 10 : 16
 
             // TÍTULO
@@ -293,10 +379,8 @@ Item {
 
                 font.pixelSize: pagina.compacto ? 24 : 29
                 font.bold: true
-                color: "#252b28"
+                color: "#263238"
             }
-
-            // SELECTOR DE INVERNADERO
 
             SelectorInvernadero {
                 seleccionado: pagina.invernaderoSeleccionado
@@ -307,7 +391,7 @@ Item {
                 }
             }
 
-            // PESTAÑAS RIEGO Y CLIMA
+            // PESTAÑAS
 
             RowLayout {
                 Layout.fillWidth: true
@@ -316,68 +400,38 @@ Item {
                 Repeater {
                     model: ["Riego", "Clima"]
 
-                    delegate: Button {
-                        id: pestanaBoton
-
+                    delegate: BotonAccion {
                         required property string modelData
                         required property int index
 
                         text: modelData
+                        principal: pagina.pestana === index
 
                         Layout.preferredWidth:
                             pagina.compacto ? 115 : 150
-
-                        Layout.preferredHeight:
-                            pagina.alturaCampo
 
                         onClicked: {
                             pagina.pestana = index
                             pagina.cambiosGuardados = false
                         }
-
-                        background: Rectangle {
-                            radius: 5
-
-                            color: pagina.pestana === index
-                                   ? "#315c4d" : "white"
-
-                            border.color: "#c8d1cb"
-                        }
-
-                        contentItem: Text {
-                            text: pestanaBoton.text
-
-                            color: pagina.pestana === index
-                                   ? "white" : "#252b28"
-
-                            font.bold: true
-                            font.pixelSize: 15
-
-                            horizontalAlignment:
-                                Text.AlignHCenter
-
-                            verticalAlignment:
-                                Text.AlignVCenter
-                        }
                     }
                 }
             }
 
-            // ====================================
-            // PESTAÑA RIEGO
-            // ====================================
+            // ==================================
+            // RIEGO
+            // ==================================
 
             Rectangle {
                 visible: pagina.pestana === 0
 
                 Layout.fillWidth: true
-
                 Layout.preferredHeight:
                     contenidoRiego.implicitHeight +
                     (pagina.compacto ? 24 : 36)
 
-                color: "white"
-                border.color: "#c8d1cb"
+                color: "#ffffff"
+                border.color: "#c5cbd0"
                 radius: 5
 
                 ColumnLayout {
@@ -387,145 +441,85 @@ Item {
                     anchors.right: parent.right
                     anchors.top: parent.top
 
-                    anchors.margins:
-                        pagina.compacto ? 12 : 18
+                    anchors.margins: pagina.compacto ? 12 : 18
 
                     spacing: pagina.compacto ? 10 : 20
-
-                    // SECTOR, HUMEDAD Y MODO
 
                     GridLayout {
                         Layout.fillWidth: true
 
                         columns: 3
-                        columnSpacing:
-                            pagina.compacto ? 20 : 40
+                        columnSpacing: pagina.compacto ? 20 : 40
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.minimumWidth: 0
-
-                            spacing: 7
-
+                        Grupo {
                             Etiqueta {
                                 text: "Sector de cultivo"
                             }
 
                             Desplegable {
-                                id: selectorSector
-
                                 model: ["Sector 1", "Sector 2"]
 
-                                currentIndex:
-                                    pagina.sectorSeleccionado
+                                currentIndex: pagina.sectorSeleccionado
 
                                 onActivated: function(index) {
-                                    pagina.sectorSeleccionado =
-                                            index
-
+                                    pagina.sectorSeleccionado = index
                                     pagina.cargarRiego()
                                 }
                             }
                         }
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.minimumWidth: 0
-
-                            spacing: 7
-
+                        Grupo {
                             Etiqueta {
                                 text: "Humedad suelo"
                             }
 
                             Label {
-                                Layout.preferredHeight:
-                                    pagina.alturaCampo
+                                Layout.preferredHeight: pagina.alturaCampo
 
                                 text: pagina.datosRiego
                                       [pagina.invernaderoSeleccionado - 1]
-                                      [pagina.sectorSeleccionado]
-                                      + " %"
+                                      [pagina.sectorSeleccionado] + " %"
 
-                                font.pixelSize:
-                                    pagina.compacto ? 25 : 29
-
+                                font.pixelSize: pagina.compacto ? 25 : 29
                                 font.bold: true
-                                color: "#252b28"
+                                color: "#263238"
 
-                                verticalAlignment:
-                                    Text.AlignVCenter
+                                verticalAlignment: Text.AlignVCenter
                             }
                         }
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.minimumWidth: 0
-
-                            spacing: 7
-
+                        Grupo {
                             Etiqueta {
                                 text: "Modo"
                             }
 
-                            Label {
-                                Layout.preferredHeight:
-                                    pagina.alturaCampo
-
-                                text: "Automático"
-
-                                font.pixelSize:
-                                    pagina.compacto ? 17 : 20
-
-                                font.bold: true
-                                color: "#252b28"
-
-                                verticalAlignment:
-                                    Text.AlignVCenter
+                            Lectura {
+                                valor: "Automático"
                             }
                         }
                     }
 
-                    // LÍNEA SEPARADORA
-
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 1
-
-                        color: "#c8d1cb"
+                        color: "#c5cbd0"
                     }
-
-                    // PROGRAMACIÓN DEL RIEGO
 
                     Label {
                         text: "Programación de riego"
 
-                        font.pixelSize:
-                            pagina.compacto ? 19 : 23
-
+                        font.pixelSize: pagina.compacto ? 19 : 23
                         font.bold: true
-                        color: "#252b28"
+                        color: "#263238"
                     }
 
                     GridLayout {
                         Layout.fillWidth: true
 
                         columns: 3
-                        columnSpacing:
-                            pagina.compacto ? 20 : 40
+                        columnSpacing: pagina.compacto ? 20 : 40
 
-                        // HORA DE INICIO
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.minimumWidth: 0
-
-                            spacing: 7
-
+                        Grupo {
                             Etiqueta {
                                 text: "Hora de inicio"
                             }
@@ -534,29 +528,25 @@ Item {
                                 id: campoHora
 
                                 text: "08:00"
-                                placeholderText: "HH:MM"
                                 inputMask: "99:99"
 
-                                validator: RegularExpressionValidator {
-                                    regularExpression:
-                                        /^([01][0-9]|2[0-3]):[0-5][0-9]$/
-                                }
+                                valido: pagina.horaValida
 
-                                onTextEdited: {
+                                onTextEdited:
                                     pagina.cambiosGuardados = false
-                                }
+                            }
+
+                            Ayuda {
+                                text: pagina.horaValida
+                                      ? "Formato HH:MM"
+                                      : "Introduce una hora válida"
+
+                                color: pagina.horaValida
+                                       ? "#59636a" : "#a52222"
                             }
                         }
 
-                        // DURACIÓN
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.minimumWidth: 0
-
-                            spacing: 7
-
+                        Grupo {
                             Etiqueta {
                                 text: "Duración (min)"
                             }
@@ -565,22 +555,26 @@ Item {
                                 id: campoDuracion
 
                                 text: "15"
+                                inputMethodHints: Qt.ImhDigitsOnly
 
-                                inputMethodHints:
-                                    Qt.ImhDigitsOnly
+                                valido: pagina.duracionValida
 
                                 validator: IntValidator {
                                     bottom: 1
                                     top: 180
                                 }
 
-                                onTextEdited: {
+                                onTextEdited:
                                     pagina.cambiosGuardados = false
-                                }
+                            }
+
+                            Ayuda {
+                                text: "Entre 1 y 180 min"
+
+                                color: pagina.duracionValida
+                                       ? "#59636a" : "#a52222"
                             }
                         }
-
-                        // TERCERA COLUMNA VACÍA
 
                         Item {
                             Layout.fillWidth: true
@@ -589,30 +583,16 @@ Item {
                         }
                     }
 
-                    Label {
-                        Layout.fillWidth: true
-
+                    Ayuda {
                         text: "Los cambios se aplicarán tras la confirmación."
-
-                        font.pixelSize:
-                            pagina.compacto ? 12 : 15
-
-                        color: "#252b28"
-                        wrapMode: Text.WordWrap
                     }
-
-                    Item {
-                        Layout.preferredHeight:
-                            pagina.compacto ? 2 : 16
-                    }
-
-                    // BOTONES INFERIORES
 
                     RowLayout {
                         Layout.fillWidth: true
 
-                        BotonBlanco {
+                        BotonAccion {
                             text: "Cancelar"
+                            principal: false
 
                             Layout.preferredWidth:
                                 pagina.compacto ? 140 : 180
@@ -624,35 +604,33 @@ Item {
                             Layout.fillWidth: true
                         }
 
-                        BotonVerde {
+                        BotonAccion {
                             text: "Guardar cambios"
 
                             Layout.preferredWidth:
                                 pagina.compacto ? 210 : 280
 
-                            enabled:
-                                campoHora.acceptableInput &&
-                                campoDuracion.acceptableInput
+                            enabled: pagina.horaValida
+                                     && pagina.duracionValida
+                                     && pagina.riegoModificado
 
                             onClicked: confirmacion.open()
                         }
                     }
 
-                    Label {
+                    Ayuda {
                         visible: pagina.cambiosGuardados
 
-                        text: "✓ Cambios confirmados en modo demostración."
-
-                        color: "#315c4d"
+                        text: "✓ Programación guardada localmente."
+                        color: "#305b49"
                         font.bold: true
-                        font.pixelSize: 13
                     }
                 }
             }
 
-            // ====================================
-            // PESTAÑA CLIMA
-            // ====================================
+            // ==================================
+            // CLIMA
+            // ==================================
 
             Rectangle {
                 visible: pagina.pestana === 1
@@ -663,8 +641,8 @@ Item {
                     contenidoClima.implicitHeight +
                     (pagina.compacto ? 24 : 40)
 
-                color: "white"
-                border.color: "#c8d1cb"
+                color: "#ffffff"
+                border.color: "#c5cbd0"
                 radius: 5
 
                 ColumnLayout {
@@ -674,233 +652,113 @@ Item {
                     anchors.right: parent.right
                     anchors.top: parent.top
 
-                    anchors.margins:
-                        pagina.compacto ? 12 : 20
+                    anchors.margins: pagina.compacto ? 12 : 20
 
                     spacing: pagina.compacto ? 18 : 28
-
-                    // VARIABLE Y CONSIGNA ACTUAL
 
                     GridLayout {
                         Layout.fillWidth: true
 
                         columns: 2
-                        columnSpacing:
-                            pagina.compacto ? 20 : 32
+                        columnSpacing: pagina.compacto ? 20 : 32
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.minimumWidth: 0
-
-                            spacing: 7
-
+                        Grupo {
                             Etiqueta {
                                 text: "Variable climática"
                             }
 
                             Desplegable {
-                                id: selectorVariable
-
                                 model: pagina.variables
 
-                                currentIndex:
-                                    pagina.variableSeleccionada
+                                currentIndex: pagina.variableSeleccionada
 
                                 onActivated: function(index) {
-                                    pagina.variableSeleccionada =
-                                            index
-
+                                    pagina.variableSeleccionada = index
                                     pagina.cargarClima()
                                 }
                             }
                         }
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.minimumWidth: 0
-
-                            spacing: 7
-
+                        Grupo {
                             Etiqueta {
                                 text: "Consigna actual"
                             }
 
-                            Rectangle {
-                                Layout.fillWidth: true
-
-                                Layout.preferredHeight:
-                                    pagina.alturaCampo
-
-                                color: "white"
-                                border.color: "#c8d1cb"
-                                radius: 5
-
-                                Label {
-                                    anchors.fill: parent
-
-                                    text: pagina.consignaActual +
-                                          " " +
-                                          pagina.unidadConsigna
-
-                                    font.pixelSize:
-                                        pagina.compacto ? 14 : 16
-
-                                    font.bold: true
-                                    color: "#252b28"
-
-                                    horizontalAlignment:
-                                        Text.AlignHCenter
-
-                                    verticalAlignment:
-                                        Text.AlignVCenter
-                                }
+                            Lectura {
+                                valor: pagina.consignaActual +
+                                       " " + pagina.unidadConsigna
                             }
                         }
                     }
-
-                    // NUEVA CONSIGNA Y MODO
 
                     GridLayout {
                         Layout.fillWidth: true
 
                         columns: 2
-                        columnSpacing:
-                            pagina.compacto ? 20 : 32
+                        columnSpacing: pagina.compacto ? 20 : 32
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.minimumWidth: 0
-
-                            spacing: 7
-
+                        Grupo {
                             Etiqueta {
-                                text: "Nueva consigna"
+                                text: "Nueva consigna (" +
+                                      pagina.unidadConsigna + ")"
                             }
 
-                            Rectangle {
-                                Layout.fillWidth: true
+                            Campo {
+                                id: campoConsigna
 
-                                Layout.preferredHeight:
-                                    pagina.alturaCampo
+                                text: "24"
 
-                                color: "white"
-                                border.color: "#c8d1cb"
-                                radius: 5
+                                valido: pagina.consignaValida
 
-                                RowLayout {
-                                    anchors.centerIn: parent
-                                    spacing: 4
+                                inputMethodHints:
+                                    Qt.ImhFormattedNumbersOnly
 
-                                    TextField {
-                                        id: campoConsigna
-
-                                        Layout.preferredWidth: 65
-
-                                        Layout.preferredHeight:
-                                            pagina.alturaCampo - 4
-
-                                        text: "24"
-
-                                        font.pixelSize:
-                                            pagina.compacto ? 14 : 16
-
-                                        font.bold: true
-                                        color: "#252b28"
-
-                                        horizontalAlignment:
-                                            Text.AlignRight
-
-                                        verticalAlignment:
-                                            Text.AlignVCenter
-
-                                        background: Rectangle {
-                                            color: "transparent"
-                                        }
-
-                                        validator: DoubleValidator {
-                                            bottom:
-                                                pagina.unidadConsigna === "°C"
-                                                ? -20 : 0
-
-                                            top:
-                                                pagina.unidadConsigna === "W/m²"
-                                                ? 1500
-                                                : pagina.unidadConsigna === "%"
-                                                  ? 100 : 60
-
-                                            decimals: 2
-                                            notation:
-                                                DoubleValidator.StandardNotation
-                                        }
-
-                                        onTextEdited: {
-                                            pagina.cambiosGuardados =
-                                                    false
-                                        }
-                                    }
-
-                                    Label {
-                                        text: pagina.unidadConsigna
-
-                                        font.pixelSize:
-                                            pagina.compacto ? 14 : 16
-
-                                        font.bold: true
-                                        color: "#252b28"
-                                    }
+                                validator: RegularExpressionValidator {
+                                    regularExpression:
+                                        /^-?\d*([.,]\d{0,2})?$/
                                 }
+
+                                onTextEdited:
+                                    pagina.cambiosGuardados = false
+                            }
+
+                            Ayuda {
+                                text: "Rango de prueba: " +
+                                      pagina.minimoConsigna + " a " +
+                                      pagina.maximoConsigna + " " +
+                                      pagina.unidadConsigna
+
+                                color: pagina.consignaValida
+                                       ? "#59636a" : "#a52222"
                             }
                         }
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.minimumWidth: 0
-
-                            Item {
-                                Layout.preferredHeight:
-                                    pagina.compacto ? 15 : 20
+                        Grupo {
+                            Etiqueta {
+                                text: "Modo"
                             }
 
-                            Label {
-                                Layout.fillWidth: true
+                            Lectura {
+                                valor: "Automático"
+                            }
 
-                                Layout.preferredHeight:
-                                    pagina.alturaCampo
-
-                                text: "Modo: AUTOMÁTICO · Valor de ejemplo"
-
-                                font.pixelSize:
-                                    pagina.compacto ? 13 : 16
-
-                                font.bold: true
-                                color: "#252b28"
-
-                                wrapMode: Text.WordWrap
-
-                                verticalAlignment:
-                                    Text.AlignVCenter
+                            Ayuda {
+                                text: "Valor de ejemplo"
                             }
                         }
                     }
-
-                    // ESPACIO ANTES DE LOS BOTONES
 
                     Item {
                         Layout.preferredHeight:
-                            pagina.compacto ? 20 : 36
+                            pagina.compacto ? 10 : 25
                     }
-
-                    // BOTONES INFERIORES
 
                     RowLayout {
                         Layout.fillWidth: true
 
-                        BotonBlanco {
+                        BotonAccion {
                             text: "Cancelar"
+                            principal: false
 
                             Layout.preferredWidth:
                                 pagina.compacto ? 180 : 260
@@ -912,37 +770,34 @@ Item {
                             Layout.fillWidth: true
                         }
 
-                        BotonVerde {
+                        BotonAccion {
                             text: "Revisar cambios"
 
                             Layout.preferredWidth:
                                 pagina.compacto ? 230 : 310
 
-                            enabled:
-                                campoConsigna.acceptableInput &&
-                                campoConsigna.text.length > 0
+                            enabled: pagina.consignaValida
+                                     && pagina.climaModificado
 
                             onClicked: confirmacion.open()
                         }
                     }
 
-                    Label {
+                    Ayuda {
                         visible: pagina.cambiosGuardados
 
-                        text: "✓ Cambios confirmados en modo demostración."
-
-                        color: "#315c4d"
+                        text: "✓ Consigna guardada localmente."
+                        color: "#305b49"
                         font.bold: true
-                        font.pixelSize: 13
                     }
                 }
             }
         }
     }
 
-    // ====================================
-    // VENTANA DE CONFIRMACIÓN
-    // ====================================
+    // ==================================
+    // CONFIRMACIÓN
+    // ==================================
 
     Dialog {
         id: confirmacion
@@ -957,8 +812,8 @@ Item {
         closePolicy: Popup.NoAutoClose
 
         background: Rectangle {
-            color: "white"
-            border.color: "#c8d1cb"
+            color: "#ffffff"
+            border.color: "#c5cbd0"
             radius: 7
         }
 
@@ -969,7 +824,7 @@ Item {
 
             font.pixelSize: 21
             font.bold: true
-            color: "#252b28"
+            color: "#263238"
         }
 
         contentItem: ColumnLayout {
@@ -983,7 +838,7 @@ Item {
                       : "¿Deseas confirmar la nueva consigna climática?"
 
                 font.pixelSize: 15
-                color: "#252b28"
+                color: "#263238"
 
                 wrapMode: Text.WordWrap
             }
@@ -994,8 +849,8 @@ Item {
                 Layout.preferredHeight:
                     resumen.implicitHeight + 24
 
-                color: "#f7f8f7"
-                border.color: "#c8d1cb"
+                color: "#f4f5f6"
+                border.color: "#c5cbd0"
                 radius: 5
 
                 Label {
@@ -1004,7 +859,6 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-
                     anchors.margins: 12
 
                     text: pagina.pestana === 0
@@ -1012,9 +866,13 @@ Item {
                             pagina.invernaderoSeleccionado +
                             "\nSector " +
                             (pagina.sectorSeleccionado + 1) +
-                            "\nHora de inicio: " +
+                            "\nHora anterior: " +
+                            pagina.programacionActual.hora +
+                            "\nNueva hora: " +
                             campoHora.text +
-                            "\nDuración: " +
+                            "\nDuración anterior: " +
+                            pagina.programacionActual.duracion + " min" +
+                            "\nNueva duración: " +
                             campoDuracion.text + " min"
 
                           : "Invernadero " +
@@ -1029,18 +887,23 @@ Item {
                             pagina.unidadConsigna
 
                     font.pixelSize: 15
-                    color: "#252b28"
+                    color: "#263238"
 
                     wrapMode: Text.WordWrap
                 }
+            }
+
+            Ayuda {
+                text: "El cambio se guardará en los datos locales de prueba."
             }
 
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 12
 
-                BotonBlanco {
+                BotonAccion {
                     text: "Cancelar"
+                    principal: false
 
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
@@ -1048,11 +911,18 @@ Item {
                     onClicked: confirmacion.reject()
                 }
 
-                BotonVerde {
+                BotonAccion {
                     text: "Aceptar"
 
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
+
+                    enabled: pagina.pestana === 0
+                             ? pagina.horaValida
+                               && pagina.duracionValida
+                               && pagina.riegoModificado
+                             : pagina.consignaValida
+                               && pagina.climaModificado
 
                     onClicked: confirmacion.accept()
                 }
@@ -1060,11 +930,10 @@ Item {
         }
 
         onAccepted: {
-            if (pagina.pestana === 0) {
+            if (pagina.pestana === 0)
                 pagina.guardarRiego()
-            } else {
+            else
                 pagina.guardarClima()
-            }
         }
     }
 }

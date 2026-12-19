@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -16,6 +15,7 @@ Item {
 
     property int variableActual: 0
     property int puntoSeleccionado: -1
+    property int invernaderoConsultado: 1
 
     property var variables: [
         "Temperatura interior",
@@ -32,6 +32,7 @@ Item {
     ]
 
     // DATOS DE DEMOSTRACIÓN
+
     property var series: [
         [19, 21, 20, 23, 25, 27, 26, 24, 22, 21, 20, 19],
         [12, 13, 14, 14, 16, 17, 18, 17, 16, 15, 14, 13],
@@ -42,7 +43,8 @@ Item {
         [39, 38, 37, 36, 35, 34, 33, 32, 31, 35, 38, 39]
     ]
 
-    property var valores: series[0]
+    property var valores: []
+    property var fechasValores: []
 
     property string desdeConsultado: "14/12 · 22:00"
     property string hastaConsultado: "15/12 · 08:00"
@@ -52,70 +54,170 @@ Item {
     property real maximo: variableActual < 2 ? 30 :
                           variableActual === 4 ? 150 : 100
 
-    // CONSULTAR DATOS
-    function consultar() {
+    property bool intervaloValido:
+        campoDesde.fechaValida &&
+        campoHasta.fechaValida &&
+        convertirFecha(campoDesde.text) <
+        convertirFecha(campoHasta.text)
 
-        if (!campoDesde.fechaValida ||
-            !campoHasta.fechaValida)
+    // FUNCIONES DE FECHA
+
+    function convertirFecha(texto) {
+        var partes = texto.match(
+            /^(\d{2})\/(\d{2}) · (\d{2}):(\d{2})$/
+        )
+
+        if (!partes)
+            return NaN
+
+        var dia = Number(partes[1])
+        var mes = Number(partes[2])
+        var hora = Number(partes[3])
+        var minuto = Number(partes[4])
+
+        var fecha = new Date(
+            2026, mes - 1, dia, hora, minuto
+        )
+
+        if (fecha.getDate() !== dia ||
+            fecha.getMonth() !== mes - 1 ||
+            fecha.getHours() !== hora ||
+            fecha.getMinutes() !== minuto)
+            return NaN
+
+        return fecha.getTime()
+    }
+
+    function dosCifras(numero) {
+        return numero < 10
+               ? "0" + numero
+               : String(numero)
+    }
+
+    function formatearFecha(instante) {
+        var fecha = new Date(instante)
+
+        return dosCifras(fecha.getDate()) + "/" +
+               dosCifras(fecha.getMonth() + 1) + " · " +
+               dosCifras(fecha.getHours()) + ":" +
+               dosCifras(fecha.getMinutes())
+    }
+
+    // CONSULTAR DATOS
+
+    function consultar() {
+        if (!intervaloValido)
             return
 
         variableActual = selectorVariable.currentIndex
-
-        var diferencia = invernaderoSeleccionado - 1
-
-        valores = series[variableActual].map(function(valor) {
-            if (variableActual === 4)
-                return valor
-
-            return valor + diferencia
-        })
+        invernaderoConsultado = invernaderoSeleccionado
 
         desdeConsultado = campoDesde.text
         hastaConsultado = campoHasta.text
 
+        actualizarGrafica()
+    }
+
+    function actualizarGrafica() {
+
+        var diferencia = invernaderoConsultado - 1
+
+        var inicio = convertirFecha(desdeConsultado)
+        var fin = convertirFecha(hastaConsultado)
+
+        var inicioMuestras =
+            convertirFecha("14/12 · 22:00")
+
+        var finMuestras =
+            convertirFecha("15/12 · 08:00")
+
+        var datos = series[variableActual]
+
+        var nuevosValores = []
+        var nuevasFechas = []
+
+        for (var i = 0; i < datos.length; i++) {
+
+            var instante = inicioMuestras +
+                Math.round(
+                    i * (finMuestras - inicioMuestras) /
+                    (datos.length - 1) / 60000
+                ) * 60000
+
+            if (instante >= inicio && instante <= fin) {
+
+                nuevosValores.push(
+                    variableActual === 4
+                    ? datos[i]
+                    : datos[i] + diferencia
+                )
+
+                nuevasFechas.push(instante)
+            }
+        }
+
         puntoSeleccionado = -1
+        valores = nuevosValores
+        fechasValores = nuevasFechas
+
         grafica.requestPaint()
     }
 
+    Component.onCompleted: consultar()
+
     onInvernaderoSeleccionadoChanged: {
-        if (selectorVariable && grafica &&
-            campoDesde && campoHasta)
-            consultar()
+        if (grafica) {
+            invernaderoConsultado = invernaderoSeleccionado
+            actualizarGrafica()
+        }
     }
 
     // COMPONENTE DE FECHA Y HORA
+
     component CampoFecha: TextField {
+        id: campo
 
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.preferredHeight: pagina.compacto ? 44 : 52
+        Layout.preferredHeight: pagina.compacto ? 48 : 52
 
         font.pixelSize: pagina.compacto ? 13 : 15
-        color: "#252b28"
+        color: "#263238"
 
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
 
-        // Separadores fijos y dos cifras por apartado
         inputMask: "00/00 · 00:00;_"
-
         inputMethodHints: Qt.ImhDigitsOnly
 
         selectByMouse: true
         readOnly: false
 
-        // Validación sin bloquear la escritura
         property bool fechaValida:
-            /^(0[1-9]|[12][0-9]|3[01])\/(0[1-9]|1[0-2]) · ([01][0-9]|2[0-3]):[0-5][0-9]$/.test(text)
+            !isNaN(pagina.convertirFecha(text))
 
         background: Rectangle {
-            color: "white"
-            border.color: "#bfc7c1"
-            radius: 4
+            color: "#ffffff"
+
+            border.color: !campo.fechaValida
+                          ? "#c62828"
+                          : campo.activeFocus
+                            ? "#607d8b" : "#c5cbd0"
+
+            border.width: campo.activeFocus ? 2 : 1
+            radius: 5
         }
     }
 
+    // FONDO GENERAL
+
+    Rectangle {
+        anchors.fill: parent
+        color: "#f4f5f6"
+    }
+
     // INTERFAZ PRINCIPAL
+
     ScrollView {
         id: scroll
 
@@ -129,19 +231,18 @@ Item {
 
         ColumnLayout {
             width: scroll.availableWidth
+
             spacing: pagina.compacto ? 12 : 20
 
-            // TÍTULO
             Label {
                 text: "Históricos ambientales · Inv. " +
                       pagina.invernaderoSeleccionado
 
                 font.pixelSize: pagina.compacto ? 24 : 29
                 font.bold: true
-                color: "#252b28"
+                color: "#263238"
             }
 
-            // SELECTOR DE INVERNADERO
             SelectorInvernadero {
                 seleccionado: pagina.invernaderoSeleccionado
                 compacto: pagina.compacto
@@ -152,14 +253,17 @@ Item {
             }
 
             // FILTROS DE CONSULTA
+
             RowLayout {
                 Layout.fillWidth: true
+
                 spacing: pagina.compacto ? 8 : 12
 
                 // VARIABLE AMBIENTAL
+
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 30
+                    Layout.preferredWidth: 34
                     Layout.minimumWidth: 0
 
                     spacing: 5
@@ -167,7 +271,7 @@ Item {
                     Label {
                         text: "Variable ambiental"
                         font.pixelSize: pagina.compacto ? 13 : 16
-                        color: "#252b28"
+                        color: "#263238"
                     }
 
                     ComboBox {
@@ -175,30 +279,37 @@ Item {
 
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
+
                         Layout.preferredHeight:
-                            pagina.compacto ? 44 : 52
+                            pagina.compacto ? 48 : 52
 
                         model: pagina.variables
 
-                        // FLECHA DEL DESPLEGABLE
                         indicator: Text {
                             x: selectorVariable.width - width - 12
                             y: (selectorVariable.height - height) / 2
 
                             text: "▾"
                             font.pixelSize: 16
-                            color: "#252b28"
+                            color: "#263238"
                         }
 
                         background: Rectangle {
-                            color: "white"
-                            border.color: "#bfc7c1"
-                            radius: 4
+                            color: "#ffffff"
+
+                            border.color:
+                                selectorVariable.activeFocus
+                                ? "#607d8b" : "#c5cbd0"
+
+                            border.width:
+                                selectorVariable.activeFocus ? 2 : 1
+
+                            radius: 5
                         }
 
                         contentItem: Text {
                             text: selectorVariable.displayText
-                            color: "#252b28"
+                            color: "#263238"
 
                             font.pixelSize:
                                 pagina.compacto ? 12 : 15
@@ -211,13 +322,36 @@ Item {
 
                             elide: Text.ElideRight
                         }
+
+                        delegate: ItemDelegate {
+                            required property string modelData
+                            required property int index
+
+                            width: selectorVariable.width
+                            height: 48
+
+                            highlighted:
+                                selectorVariable.highlightedIndex
+                                === index
+
+                            contentItem: Text {
+                                text: modelData
+
+                                font.pixelSize: 13
+                                color: "#263238"
+
+                                wrapMode: Text.WordWrap
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
                     }
                 }
 
-                // FECHA Y HORA DESDE
+                // FECHA DESDE
+
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 22
+                    Layout.preferredWidth: 23
                     Layout.minimumWidth: 0
 
                     spacing: 5
@@ -225,7 +359,7 @@ Item {
                     Label {
                         text: "Desde"
                         font.pixelSize: pagina.compacto ? 13 : 16
-                        color: "#252b28"
+                        color: "#263238"
                     }
 
                     CampoFecha {
@@ -234,10 +368,11 @@ Item {
                     }
                 }
 
-                // FECHA Y HORA HASTA
+                // FECHA HASTA
+
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 22
+                    Layout.preferredWidth: 23
                     Layout.minimumWidth: 0
 
                     spacing: 5
@@ -245,7 +380,7 @@ Item {
                     Label {
                         text: "Hasta"
                         font.pixelSize: pagina.compacto ? 13 : 16
-                        color: "#252b28"
+                        color: "#263238"
                     }
 
                     CampoFecha {
@@ -255,6 +390,7 @@ Item {
                 }
 
                 // BOTÓN CONSULTAR
+
                 Button {
                     id: botonConsultar
 
@@ -263,31 +399,42 @@ Item {
                     Layout.minimumWidth: 0
 
                     Layout.preferredHeight:
-                        pagina.compacto ? 44 : 52
+                        pagina.compacto ? 48 : 52
 
                     Layout.alignment: Qt.AlignBottom
 
                     text: "Consultar"
 
-                    enabled: campoDesde.fechaValida &&
-                             campoHasta.fechaValida
+                    enabled: pagina.intervaloValido
 
                     onClicked: pagina.consultar()
 
                     background: Rectangle {
                         color: !botonConsultar.enabled
-                               ? "#a8b5ae"
+                               ? "#e2e5e7"
                                : botonConsultar.down
-                                 ? "#24483b"
-                                 : "#315c4d"
+                                 ? "#263238"
+                                 : botonConsultar.hovered
+                                   ? "#465a64"
+                                   : "#34454d"
 
-                        radius: 4
+                        border.color:
+                            botonConsultar.activeFocus
+                            ? "#90a4ae" : "#c5cbd0"
+
+                        border.width:
+                            botonConsultar.activeFocus ? 2 : 1
+
+                        radius: 5
                     }
 
                     contentItem: Text {
                         text: botonConsultar.text
-                        color: "white"
 
+                        color: botonConsultar.enabled
+                               ? "#ffffff" : "#68747b"
+
+                        font.bold: true
                         font.pixelSize:
                             pagina.compacto ? 13 : 15
 
@@ -297,18 +444,59 @@ Item {
                 }
             }
 
+            // VALIDACIÓN DEL INTERVALO
+
+            Label {
+                Layout.fillWidth: true
+
+                visible: !pagina.intervaloValido
+
+                text: "Introduce fechas válidas. Desde debe " +
+                      "ser anterior a Hasta."
+
+                color: "#a52222"
+                font.pixelSize: 13
+
+                wrapMode: Text.WordWrap
+            }
+
+            // AVISO DE FILTROS MODIFICADOS
+
+            Label {
+                Layout.fillWidth: true
+
+                visible: pagina.intervaloValido &&
+                         (
+                             selectorVariable.currentIndex !==
+                             pagina.variableActual ||
+
+                             campoDesde.text !==
+                             pagina.desdeConsultado ||
+
+                             campoHasta.text !==
+                             pagina.hastaConsultado
+                         )
+
+                text: "Pulsa Consultar para actualizar la gráfica."
+
+                color: "#59636a"
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
+            }
+
             // CONTENEDOR DE LA GRÁFICA
+
             Rectangle {
                 Layout.fillWidth: true
 
                 Layout.preferredHeight: Math.max(
                     pagina.compacto ? 300 : 360,
                     scroll.availableHeight -
-                    (pagina.compacto ? 155 : 205)
+                    (pagina.compacto ? 175 : 205)
                 )
 
-                color: "white"
-                border.color: "#d5dcd7"
+                color: "#ffffff"
+                border.color: "#c5cbd0"
                 radius: 8
 
                 ColumnLayout {
@@ -323,22 +511,35 @@ Item {
                         text: pagina.variables[pagina.variableActual] +
                               " (" +
                               pagina.unidades[pagina.variableActual] +
-                              ") · Última noche"
+                              ") · Inv. " +
+                              pagina.invernaderoConsultado
 
                         font.pixelSize: pagina.compacto ? 17 : 21
                         font.bold: true
-                        color: "#252b28"
+                        color: "#263238"
 
                         wrapMode: Text.WordWrap
                     }
 
+                    Label {
+                        Layout.fillWidth: true
+
+                        text: pagina.desdeConsultado +
+                              "  —  " +
+                              pagina.hastaConsultado
+
+                        font.pixelSize: pagina.compacto ? 12 : 14
+                        color: "#59636a"
+                    }
+
                     // GRÁFICA DE LÍNEAS
+
                     Canvas {
                         id: grafica
 
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        Layout.minimumHeight: 180
+                        Layout.minimumHeight: 160
 
                         property real izquierda: 40
                         property real derecha: 20
@@ -346,10 +547,23 @@ Item {
                         property real inferior: 30
 
                         function posicionX(indice) {
+
+                            var inicio = pagina.convertirFecha(
+                                pagina.desdeConsultado
+                            )
+
+                            var fin = pagina.convertirFecha(
+                                pagina.hastaConsultado
+                            )
+
+                            if (fin <= inicio ||
+                                indice >= pagina.fechasValores.length)
+                                return izquierda
+
                             return izquierda +
-                                indice *
-                                (width - izquierda - derecha) /
-                                (pagina.valores.length - 1)
+                                (pagina.fechasValores[indice] - inicio) /
+                                (fin - inicio) *
+                                (width - izquierda - derecha)
                         }
 
                         function posicionY(valor) {
@@ -361,16 +575,36 @@ Item {
 
                         onWidthChanged: requestPaint()
                         onHeightChanged: requestPaint()
+                        onAvailableChanged: {
+                            if (available)
+                                requestPaint()
+                        }
 
                         onPaint: {
                             var ctx = getContext("2d")
 
                             ctx.clearRect(0, 0, width, height)
 
+                            if (pagina.valores.length === 0) {
+
+                                ctx.fillStyle = "#59636a"
+                                ctx.font = "14px sans-serif"
+                                ctx.textAlign = "center"
+
+                                ctx.fillText(
+                                    "No hay datos disponibles para este periodo.",
+                                    width / 2,
+                                    height / 2
+                                )
+
+                                return
+                            }
+
                             ctx.font = "12px sans-serif"
                             ctx.lineWidth = 1
 
-                            // LÍNEAS HORIZONTALES Y EJE Y
+                            // EJE Y Y LÍNEAS HORIZONTALES
+
                             for (var i = 0; i <= 4; i++) {
 
                                 var valor = pagina.minimo +
@@ -379,14 +613,14 @@ Item {
 
                                 var y = posicionY(valor)
 
-                                ctx.strokeStyle = "#dce1dd"
+                                ctx.strokeStyle = "#e2e5e7"
 
                                 ctx.beginPath()
                                 ctx.moveTo(izquierda, y)
                                 ctx.lineTo(width - derecha, y)
                                 ctx.stroke()
 
-                                ctx.fillStyle = "#68746c"
+                                ctx.fillStyle = "#59636a"
                                 ctx.textAlign = "right"
 
                                 ctx.fillText(
@@ -397,8 +631,9 @@ Item {
                             }
 
                             // LÍNEA DE DATOS
-                            ctx.strokeStyle = "#315c4d"
-                            ctx.lineWidth = 2
+
+                            ctx.strokeStyle = "#34454d"
+                            ctx.lineWidth = 2.5
 
                             ctx.beginPath()
 
@@ -416,32 +651,52 @@ Item {
 
                             ctx.stroke()
 
-                            // PUNTOS DE LA GRÁFICA
+                            // PUNTOS
+
                             for (var k = 0;
                                  k < pagina.valores.length; k++) {
 
                                 var seleccionado =
                                     k === pagina.puntoSeleccionado
 
-                                ctx.fillStyle = seleccionado
-                                                ? "#956a20"
-                                                : "#315c4d"
+                                ctx.fillStyle = "#34454d"
 
                                 ctx.beginPath()
 
                                 ctx.arc(
                                     posicionX(k),
                                     posicionY(pagina.valores[k]),
-                                    seleccionado ? 5 : 3,
+                                    seleccionado ? 7 : 4,
                                     0,
                                     Math.PI * 2
                                 )
 
                                 ctx.fill()
+
+                                if (seleccionado) {
+                                    ctx.strokeStyle = "#ffffff"
+                                    ctx.lineWidth = 2
+                                    ctx.stroke()
+
+                                    ctx.beginPath()
+
+                                    ctx.arc(
+                                        posicionX(k),
+                                        posicionY(pagina.valores[k]),
+                                        9,
+                                        0,
+                                        Math.PI * 2
+                                    )
+
+                                    ctx.strokeStyle = "#263238"
+                                    ctx.lineWidth = 1.5
+                                    ctx.stroke()
+                                }
                             }
 
-                            // ETIQUETAS DEL EJE X
-                            ctx.fillStyle = "#68746c"
+                            // EJE X
+
+                            ctx.fillStyle = "#59636a"
                             ctx.textAlign = "left"
 
                             ctx.fillText(
@@ -460,24 +715,40 @@ Item {
                         }
 
                         // SELECCIONAR UN PUNTO
+
                         MouseArea {
                             anchors.fill: parent
 
                             onClicked: function(mouse) {
 
-                                var indice = Math.round(
-                                    (mouse.x - grafica.izquierda) /
-                                    (grafica.width -
-                                     grafica.izquierda -
-                                     grafica.derecha) *
-                                    (pagina.valores.length - 1)
-                                )
+                                if (pagina.valores.length === 0)
+                                    return
 
-                                pagina.puntoSeleccionado =
-                                    Math.max(0, Math.min(
-                                        pagina.valores.length - 1,
-                                        indice
-                                    ))
+                                if (mouse.x < grafica.izquierda ||
+                                    mouse.x > grafica.width -
+                                              grafica.derecha ||
+                                    mouse.y < grafica.superior ||
+                                    mouse.y > grafica.height -
+                                              grafica.inferior)
+                                    return
+
+                                var indice = 0
+                                var distanciaMinima = Infinity
+
+                                for (var i = 0;
+                                     i < pagina.valores.length; i++) {
+
+                                    var distancia = Math.abs(
+                                        mouse.x - grafica.posicionX(i)
+                                    )
+
+                                    if (distancia < distanciaMinima) {
+                                        distanciaMinima = distancia
+                                        indice = i
+                                    }
+                                }
+
+                                pagina.puntoSeleccionado = indice
 
                                 grafica.requestPaint()
                             }
@@ -485,31 +756,53 @@ Item {
                     }
 
                     // INFORMACIÓN DEL PUNTO SELECCIONADO
-                    Label {
+
+                    Rectangle {
                         Layout.fillWidth: true
+                        Layout.preferredHeight: 42
 
-                        text: pagina.puntoSeleccionado >= 0
-                              ? "Punto seleccionado: " +
-                                pagina.valores[pagina.puntoSeleccionado] +
-                                " " +
-                                pagina.unidades[pagina.variableActual] +
-                                ". Toca otro punto para ver su valor."
+                        color: "#e9ecef"
+                        radius: 5
 
-                              : "Toca un punto para consultar su valor."
+                        Label {
+                            anchors.fill: parent
+                            anchors.margins: 8
 
-                        font.pixelSize: pagina.compacto ? 12 : 14
-                        color: "#68746c"
+                            text: pagina.puntoSeleccionado >= 0
+                                  ? pagina.formatearFecha(
+                                        pagina.fechasValores[
+                                            pagina.puntoSeleccionado
+                                        ]
+                                    ) +
+                                    "  |  " +
+                                    pagina.valores[
+                                        pagina.puntoSeleccionado
+                                    ] +
+                                    " " +
+                                    pagina.unidades[pagina.variableActual]
 
-                        wrapMode: Text.WordWrap
+                                  : pagina.valores.length === 0
+                                    ? "Selecciona otro periodo de consulta."
+                                    : "Toca un punto para consultar su fecha y valor."
+
+                            font.pixelSize: pagina.compacto ? 12 : 14
+
+                            font.bold:
+                                pagina.puntoSeleccionado >= 0
+
+                            color: "#263238"
+
+                            verticalAlignment: Text.AlignVCenter
+                            wrapMode: Text.WordWrap
+                        }
                     }
 
                     Label {
                         Layout.fillWidth: true
 
                         text: "Datos de demostración."
-
                         font.pixelSize: 11
-                        color: "#68746c"
+                        color: "#59636a"
                     }
                 }
             }

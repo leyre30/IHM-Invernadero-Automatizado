@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -15,88 +14,270 @@ Item {
 
     signal cambiarInvernadero(int numero)
 
-    // MODOS
-    property string modoBomba: "Automático"
-    property string modoValvula: "Manual"
-    property string modoVentanas: "Automático"
-    property string modoCalefaccion: "Automático"
-    property string modoMallas: "Automático"
+    // DATOS DE DEMOSTRACIÓN INDEPENDIENTES
 
-    // ESTADOS
-    property bool bombaEncendida: true
-    property bool valvulaAbierta: true
-    property int ventanasApertura: 30
-    property bool calefaccionActiva: false
-    property int mallasApertura: 50
+    function crearEquipos(numero) {
+        return [
+            {
+                nombre: "Bomba 1",
+                modo: "Automático",
+                valor: true,
+                averiado: numero === 3,
+                porcentual: false
+            },
+            {
+                nombre: "Válvula 1",
+                modo: "Manual",
+                valor: true,
+                averiado: false,
+                porcentual: false
+            },
+            {
+                nombre: "Ventanas",
+                modo: "Automático",
+                valor: numero === 1 ? 25 : 30,
+                averiado: false,
+                porcentual: true
+            },
+            {
+                nombre: "Calefacción",
+                modo: "Automático",
+                valor: false,
+                averiado: false,
+                porcentual: false
+            },
+            {
+                nombre: "Mallas",
+                modo: "Automático",
+                valor: 50,
+                averiado: false,
+                porcentual: true
+            }
+        ]
+    }
 
-    // FALLO DE DEMOSTRACIÓN
-    property bool bombaAveriada: invernaderoSeleccionado === 3
+    property var datosEquipos: [
+        crearEquipos(1),
+        crearEquipos(2),
+        crearEquipos(3)
+    ]
 
-    property string equipoSeleccionado: ""
+    property var equiposActuales:
+        datosEquipos[invernaderoSeleccionado - 1]
+
+    property int equipoSeleccionado: 0
+    property int invernaderoControl: 1
+
+    property var equipoControl:
+        datosEquipos[invernaderoControl - 1]
+                    [equipoSeleccionado]
+
     property int valorTemporal: 0
-    property string accionSeleccionada: ""
+    property bool accionTemporal: false
 
-    // ABRIR CONTROL
-    function abrirControl(equipo) {
-        equipoSeleccionado = equipo
+    property string mensaje: ""
 
-        if (equipo === "Bomba 1")
-            accionSeleccionada = bombaEncendida ? "Encender" : "Apagar"
+    // FUNCIONES
 
-        else if (equipo === "Válvula 1")
-            accionSeleccionada = valvulaAbierta ? "Abrir" : "Cerrar"
+    function textoEstado(equipo) {
+        if (equipo.averiado)
+            return "⚠ Averiada"
 
-        else if (equipo === "Calefacción")
-            accionSeleccionada = calefaccionActiva ? "Encender" : "Apagar"
+        if (equipo.porcentual)
+            return equipo.valor + " %"
 
-        else if (equipo === "Ventanas")
-            valorTemporal = ventanasApertura
+        if (equipo.nombre === "Válvula 1")
+            return equipo.valor ? "Abierta" : "Cerrada"
 
-        else if (equipo === "Mallas")
-            valorTemporal = mallasApertura
+        if (equipo.nombre === "Calefacción")
+            return equipo.valor ? "Activa" : "Inactiva"
 
+        return equipo.valor ? "Encendida" : "Apagada"
+    }
+
+    function cambiarModo(indice, nuevoModo) {
+        if (equiposActuales[indice].averiado)
+            return
+
+        var copia = JSON.parse(JSON.stringify(datosEquipos))
+
+        copia[invernaderoSeleccionado - 1]
+             [indice].modo = nuevoModo
+
+        datosEquipos = copia
+
+        mensaje = "✓ Modo actualizado en los datos de prueba."
+    }
+
+    function abrirControl(indice) {
+        var equipo = equiposActuales[indice]
+
+        if (equipo.averiado || equipo.modo !== "Manual")
+            return
+
+        invernaderoControl = invernaderoSeleccionado
+        equipoSeleccionado = indice
+
+        if (equipo.porcentual) {
+            valorTemporal = equipo.valor
+            campoPorcentaje.text = String(valorTemporal)
+        } else {
+            accionTemporal = equipo.valor
+        }
+
+        mensaje = ""
         dialogoControl.open()
     }
 
-    // APLICAR CONTROL
     function aplicarControl() {
-        if (equipoSeleccionado === "Bomba 1") {
-            if (!bombaAveriada)
-                bombaEncendida = accionSeleccionada === "Encender"
-        }
+        var equipo = equipoControl
 
-        else if (equipoSeleccionado === "Válvula 1")
-            valvulaAbierta = accionSeleccionada === "Abrir"
+        if (equipo.averiado || equipo.modo !== "Manual")
+            return
 
-        else if (equipoSeleccionado === "Calefacción")
-            calefaccionActiva = accionSeleccionada === "Encender"
+        if (equipo.porcentual && !campoPorcentaje.acceptableInput)
+            return
 
-        else if (equipoSeleccionado === "Ventanas")
-            ventanasApertura = valorTemporal
+        var copia = JSON.parse(JSON.stringify(datosEquipos))
 
-        else if (equipoSeleccionado === "Mallas")
-            mallasApertura = valorTemporal
+        copia[invernaderoControl - 1]
+             [equipoSeleccionado].valor =
+                equipo.porcentual
+                ? Number(campoPorcentaje.text)
+                : accionTemporal
+
+        datosEquipos = copia
+
+        mensaje = "✓ Cambio aplicado a los datos locales de prueba."
     }
 
-    // FILA REUTILIZABLE
+    onInvernaderoSeleccionadoChanged: mensaje = ""
+
+    // COMPONENTE BOTÓN
+
+    component BotonAccion: Button {
+        id: boton
+
+        property bool principal: true
+
+        Layout.preferredHeight: 48
+
+        background: Rectangle {
+            radius: 5
+
+            color: !boton.enabled ? "#e2e5e7"
+                   : boton.principal
+                     ? (boton.down ? "#263238"
+                        : boton.hovered ? "#465a64" : "#34454d")
+                     : (boton.down ? "#d5dce0"
+                        : boton.hovered ? "#f2f4f5" : "#ffffff")
+
+            border.color: boton.activeFocus
+                          ? "#90a4ae" : "#c5cbd0"
+
+            border.width: boton.activeFocus ? 2 : 1
+        }
+
+        contentItem: Text {
+            text: boton.text
+
+            color: !boton.enabled ? "#68747b"
+                   : boton.principal ? "#ffffff" : "#263238"
+
+            font.bold: true
+            font.pixelSize: pagina.compacto ? 13 : 14
+
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
+    // COMPONENTE DESPLEGABLE
+
+    component Desplegable: ComboBox {
+        id: desplegable
+
+        Layout.preferredHeight: 48
+
+        background: Rectangle {
+            radius: 5
+
+            color: desplegable.enabled
+                   ? "#ffffff" : "#e2e5e7"
+
+            border.color: desplegable.activeFocus
+                          ? "#607d8b" : "#c5cbd0"
+
+            border.width: desplegable.activeFocus ? 2 : 1
+        }
+
+        indicator: Text {
+            x: desplegable.width - width - 10
+            y: (desplegable.height - height) / 2
+
+            text: "▾"
+            font.pixelSize: 15
+
+            color: desplegable.enabled
+                   ? "#263238" : "#68747b"
+        }
+
+        contentItem: Text {
+            text: desplegable.displayText
+
+            font.pixelSize: pagina.compacto ? 13 : 14
+
+            color: desplegable.enabled
+                   ? "#263238" : "#68747b"
+
+            leftPadding: 5
+            rightPadding: 20
+
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+
+            elide: Text.ElideRight
+        }
+
+        delegate: ItemDelegate {
+            required property string modelData
+            required property int index
+
+            width: desplegable.width
+            height: 48
+
+            highlighted:
+                desplegable.highlightedIndex === index
+
+            contentItem: Text {
+                text: modelData
+
+                font.pixelSize: 14
+                color: "#263238"
+
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+    }
+
+    // COMPONENTE FILA DE ACTUADOR
+
     component FilaActuador: RowLayout {
         id: fila
 
-        property string equipo: ""
-        property string estado: ""
-        property string modo: "Automático"
-        property bool bloqueado: false
-
-        signal controlSolicitado(string nombreEquipo)
-        signal modoCambiado(string nuevoModo)
+        property var equipo
+        property int indice: 0
 
         Layout.fillWidth: true
-        Layout.preferredHeight: pagina.compacto ? 48 : 58
+        Layout.preferredHeight: pagina.compacto ? 54 : 62
 
         spacing: 12
 
+        // EQUIPO
+
         Label {
-            text: fila.equipo
+            text: fila.equipo.nombre
 
             Layout.preferredWidth: pagina.compacto ? 130 : 175
             Layout.minimumWidth: 0
@@ -104,128 +285,93 @@ Item {
 
             font.pixelSize: pagina.compacto ? 13 : 15
             font.bold: true
-            color: "#252b28"
+            color: "#263238"
 
-            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.WordWrap
         }
 
-        Label {
-            text: fila.estado
+        // ESTADO REAL
 
+        Item {
             Layout.preferredWidth: pagina.compacto ? 115 : 160
             Layout.minimumWidth: 0
             Layout.fillWidth: true
+            Layout.preferredHeight: 40
 
-            font.pixelSize: pagina.compacto ? 13 : 15
-            color: fila.bloqueado ? "#956a20" : "#252b28"
-
-            verticalAlignment: Text.AlignVCenter
-        }
-
-        ComboBox {
-            id: selectorModo
-
-            Layout.preferredWidth: pagina.compacto ? 125 : 155
-            Layout.minimumWidth: 0
-            Layout.fillWidth: true
-            Layout.preferredHeight: pagina.compacto ? 44 : 42
-
-            model: ["Automático", "Manual"]
-
-            currentIndex: fila.modo === "Manual" ? 1 : 0
-
-            onActivated: function(index) {
-                fila.modoCambiado(
-                    index === 1 ? "Manual" : "Automático"
-                )
-            }
-
-            contentItem: Text {
-                text: selectorModo.displayText
-
-                font.pixelSize: pagina.compacto ? 13 : 14
-                color: "#252b28"
-
-                rightPadding: 18
-
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-
-                elide: Text.ElideRight
-            }
-
-            delegate: ItemDelegate {
-                width: selectorModo.width
-                height: 44
-
-                contentItem: Text {
-                    text: modelData
-
-                    font.pixelSize: 14
-                    color: "#252b28"
-
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
-        }
-
-        Item {
-            Layout.preferredWidth: pagina.compacto ? 100 : 125
-            Layout.preferredHeight: pagina.compacto ? 44 : 42
-
-            Button {
-                id: botonControl
-
+            Rectangle {
                 anchors.fill: parent
+                anchors.rightMargin: 8
 
-                visible: fila.modo === "Manual" ||
-                         fila.bloqueado
+                visible: fila.equipo.averiado
 
-                enabled: !fila.bloqueado
-
-                text: fila.bloqueado ? "Averiada" : "Control"
-
-                onClicked: {
-                    fila.controlSolicitado(fila.equipo)
-                }
-
-                background: Rectangle {
-                    color: botonControl.enabled
-                           ? "#315c4d" : "#eeeeee"
-
-                    border.color: "#c8d1cb"
-                    radius: 5
-                }
-
-                contentItem: Text {
-                    text: botonControl.text
-
-                    color: botonControl.enabled
-                           ? "white" : "#777777"
-
-                    font.bold: true
-                    font.pixelSize: pagina.compacto ? 13 : 14
-
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
+                color: "#fff1d5"
+                border.color: "#d5a84d"
+                radius: 5
             }
 
             Label {
-                anchors.centerIn: parent
+                anchors.fill: parent
+                anchors.leftMargin: 5
 
-                visible: fila.modo === "Automático" &&
-                         !fila.bloqueado
+                text: pagina.textoEstado(fila.equipo)
 
-                text: "—"
-                color: "#888888"
-                font.pixelSize: 17
+                font.pixelSize: pagina.compacto ? 13 : 15
+                font.bold: fila.equipo.averiado
+
+                color: fila.equipo.averiado
+                       ? "#805a16" : "#263238"
+
+                verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
             }
+        }
+
+        // MODO AUTOMÁTICO / MANUAL
+
+        Desplegable {
+            Layout.preferredWidth: pagina.compacto ? 125 : 155
+            Layout.minimumWidth: 0
+            Layout.fillWidth: true
+
+            model: ["Automático", "Manual"]
+
+            enabled: !fila.equipo.averiado
+
+            currentIndex:
+                fila.equipo.modo === "Manual" ? 1 : 0
+
+            onActivated: function(index) {
+                pagina.cambiarModo(
+                    fila.indice,
+                    index === 1 ? "Manual" : "Automático"
+                )
+            }
+        }
+
+        // CONTROL MANUAL
+
+        BotonAccion {
+            text: "Control"
+
+            Layout.preferredWidth:
+                pagina.compacto ? 100 : 125
+
+            enabled: fila.equipo.modo === "Manual"
+                     && !fila.equipo.averiado
+
+            onClicked: pagina.abrirControl(fila.indice)
         }
     }
 
-    // INTERFAZ
+    // FONDO GENERAL
+
+    Rectangle {
+        anchors.fill: parent
+        color: "#f4f5f6"
+    }
+
+    // INTERFAZ PRINCIPAL
+
     ScrollView {
         id: scroll
 
@@ -248,7 +394,7 @@ Item {
 
                 font.pixelSize: pagina.compacto ? 24 : 29
                 font.bold: true
-                color: "#252b28"
+                color: "#263238"
             }
 
             SelectorInvernadero {
@@ -260,15 +406,16 @@ Item {
                 }
             }
 
-            // TABLA DE ACTUADORES
+            // TABLA
+
             Rectangle {
                 Layout.fillWidth: true
 
                 implicitHeight: tablaContenido.implicitHeight +
                                 (pagina.compacto ? 20 : 32)
 
-                color: "white"
-                border.color: "#c8d1cb"
+                color: "#ffffff"
+                border.color: "#c5cbd0"
                 radius: 7
 
                 ColumnLayout {
@@ -278,218 +425,128 @@ Item {
                     anchors.right: parent.right
                     anchors.top: parent.top
 
-                    anchors.margins: pagina.compacto ? 10 : 16
+                    anchors.margins:
+                        pagina.compacto ? 10 : 16
 
                     spacing: 0
 
-                    // CABECERA DE LA TABLA
+                    // CABECERA
+
                     RowLayout {
                         Layout.fillWidth: true
-
-                        Layout.preferredHeight:
-                            pagina.compacto ? 36 : 42
+                        Layout.preferredHeight: 40
 
                         spacing: 12
 
-                        Label {
-                            text: "Equipo"
+                        Repeater {
+                            model: ["Equipo", "Estado", "Modo", "Acción"]
+
+                            delegate: Label {
+                                required property int index
+                                required property string modelData
+
+                                text: modelData
+
+                                Layout.fillWidth: index !== 3
+                                Layout.minimumWidth: 0
+
+                                Layout.preferredWidth:
+                                    pagina.compacto
+                                    ? [130, 115, 125, 100][index]
+                                    : [175, 160, 155, 125][index]
+
+                                font.pixelSize:
+                                    pagina.compacto ? 13 : 15
+
+                                font.bold: true
+                                color: "#263238"
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        color: "#c5cbd0"
+                    }
+
+                    // FILAS
+
+                    Repeater {
+                        model: pagina.equiposActuales
+
+                        delegate: ColumnLayout {
+                            required property int index
+                            required property var modelData
 
                             Layout.fillWidth: true
-                            Layout.minimumWidth: 0
+                            spacing: 0
 
-                            Layout.preferredWidth:
-                                pagina.compacto ? 130 : 175
+                            FilaActuador {
+                                equipo: modelData
+                                indice: index
+                            }
 
-                            font.pixelSize: pagina.compacto ? 13 : 15
-                            font.bold: true
-                            color: "#252b28"
-                        }
+                            Rectangle {
+                                visible: index <
+                                         pagina.equiposActuales.length - 1
 
-                        Label {
-                            text: "Estado"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 1
 
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-
-                            Layout.preferredWidth:
-                                pagina.compacto ? 115 : 160
-
-                            font.pixelSize: pagina.compacto ? 13 : 15
-                            font.bold: true
-                            color: "#252b28"
-                        }
-
-                        Label {
-                            text: "Modo"
-
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-
-                            Layout.preferredWidth:
-                                pagina.compacto ? 125 : 155
-
-                            font.pixelSize: pagina.compacto ? 13 : 15
-                            font.bold: true
-                            color: "#252b28"
-                        }
-
-                        Label {
-                            text: "Acción"
-
-                            Layout.preferredWidth:
-                                pagina.compacto ? 100 : 125
-
-                            font.pixelSize: pagina.compacto ? 13 : 15
-                            font.bold: true
-                            color: "#252b28"
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 1
-                        color: "#c8d1cb"
-                    }
-
-                    // BOMBA
-                    FilaActuador {
-                        equipo: "Bomba 1"
-
-                        estado: pagina.bombaAveriada ? "⚠ Averiada" :
-                                pagina.bombaEncendida ? "Encendida" : "Apagada"
-
-                        modo: pagina.modoBomba
-                        bloqueado: pagina.bombaAveriada
-
-                        onModoCambiado: function(nuevoModo) {
-                            pagina.modoBomba = nuevoModo
-                        }
-
-                        onControlSolicitado: function(nombreEquipo) {
-                            pagina.abrirControl(nombreEquipo)
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 1
-                        color: "#c8d1cb"
-                    }
-
-                    // VÁLVULA
-                    FilaActuador {
-                        equipo: "Válvula 1"
-
-                        estado: pagina.valvulaAbierta
-                                ? "Abierta" : "Cerrada"
-
-                        modo: pagina.modoValvula
-
-                        onModoCambiado: function(nuevoModo) {
-                            pagina.modoValvula = nuevoModo
-                        }
-
-                        onControlSolicitado: function(nombreEquipo) {
-                            pagina.abrirControl(nombreEquipo)
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 1
-                        color: "#c8d1cb"
-                    }
-
-                    // VENTANAS
-                    FilaActuador {
-                        equipo: "Ventanas"
-
-                        estado: pagina.ventanasApertura + " %"
-                        modo: pagina.modoVentanas
-
-                        onModoCambiado: function(nuevoModo) {
-                            pagina.modoVentanas = nuevoModo
-                        }
-
-                        onControlSolicitado: function(nombreEquipo) {
-                            pagina.abrirControl(nombreEquipo)
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 1
-                        color: "#c8d1cb"
-                    }
-
-                    // CALEFACCIÓN
-                    FilaActuador {
-                        equipo: "Calefacción"
-
-                        estado: pagina.calefaccionActiva
-                                ? "Activa" : "Inactiva"
-
-                        modo: pagina.modoCalefaccion
-
-                        onModoCambiado: function(nuevoModo) {
-                            pagina.modoCalefaccion = nuevoModo
-                        }
-
-                        onControlSolicitado: function(nombreEquipo) {
-                            pagina.abrirControl(nombreEquipo)
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 1
-                        color: "#c8d1cb"
-                    }
-
-                    // MALLAS
-                    FilaActuador {
-                        equipo: "Mallas"
-
-                        estado: pagina.mallasApertura + " %"
-                        modo: pagina.modoMallas
-
-                        onModoCambiado: function(nuevoModo) {
-                            pagina.modoMallas = nuevoModo
-                        }
-
-                        onControlSolicitado: function(nombreEquipo) {
-                            pagina.abrirControl(nombreEquipo)
+                                color: "#c5cbd0"
+                            }
                         }
                     }
                 }
             }
 
-            // AVISO INFERIOR
+            // INFORMACIÓN INFERIOR
+
             Rectangle {
                 Layout.fillWidth: true
 
-                Layout.preferredHeight: pagina.compacto ? 44 : 48
+                Layout.preferredHeight:
+                    aviso.implicitHeight + 20
 
-                color: "#eeeeee"
+                color: "#e9ecef"
                 radius: 5
 
                 Label {
-                    anchors.fill: parent
-                    anchors.margins: pagina.compacto ? 8 : 12
+                    id: aviso
 
-                    text: "El control manual solo está disponible cuando el equipo está en modo manual."
+                    anchors.fill: parent
+                    anchors.margins: 10
+
+                    text: "El control manual solo está disponible " +
+                          "en modo manual y sin averías."
 
                     font.pixelSize: pagina.compacto ? 12 : 13
-                    color: "#555555"
+                    color: "#59636a"
 
                     verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.WordWrap
                 }
             }
+
+            Label {
+                visible: pagina.mensaje !== ""
+
+                Layout.fillWidth: true
+
+                text: pagina.mensaje
+
+                font.pixelSize: 13
+                font.bold: true
+                color: "#305b49"
+
+                wrapMode: Text.WordWrap
+            }
         }
     }
 
     // VENTANA DE CONTROL MANUAL
+
     Dialog {
         id: dialogoControl
 
@@ -498,57 +555,119 @@ Item {
         width: Math.min(pagina.width - 40, 480)
 
         modal: true
+        padding: 22
 
-        title: "Control manual · " + pagina.equipoSeleccionado
+        closePolicy: Popup.NoAutoClose
 
-        ColumnLayout {
-            width: parent.width
-            spacing: 16
+        background: Rectangle {
+            color: "#ffffff"
+            border.color: "#c5cbd0"
+            radius: 7
+        }
 
-            ComboBox {
-                id: selectorAccion
+        header: Label {
+            text: "Control manual · " +
+                  pagina.equipoControl.nombre
 
+            padding: 20
+
+            font.pixelSize: 21
+            font.bold: true
+            color: "#263238"
+
+            wrapMode: Text.WordWrap
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 14
+
+            Label {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 44
 
-                visible: pagina.equipoSeleccionado === "Bomba 1" ||
-                         pagina.equipoSeleccionado === "Válvula 1" ||
-                         pagina.equipoSeleccionado === "Calefacción"
+                text: "Invernadero " +
+                      pagina.invernaderoControl
 
-                model: {
-                    if (pagina.equipoSeleccionado === "Válvula 1")
-                        return ["Abrir", "Cerrar"]
+                font.pixelSize: 15
+                font.bold: true
+                color: "#263238"
+            }
 
-                    return ["Encender", "Apagar"]
-                }
+            // ESTADO ACTUAL
 
-                currentIndex:
-                    pagina.accionSeleccionada === "Encender" ||
-                    pagina.accionSeleccionada === "Abrir" ? 0 : 1
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 48
 
-                onActivated: function(index) {
-                    pagina.accionSeleccionada = currentText
+                color: "#f0f2f3"
+                border.color: "#c5cbd0"
+                radius: 5
+
+                Label {
+                    anchors.fill: parent
+
+                    text: "Estado actual: " +
+                          pagina.textoEstado(pagina.equipoControl)
+
+                    font.pixelSize: 15
+                    font.bold: true
+                    color: "#263238"
+
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                 }
             }
 
-            Label {
-                visible: pagina.equipoSeleccionado === "Ventanas" ||
-                         pagina.equipoSeleccionado === "Mallas"
+            // EQUIPOS BINARIOS
 
-                text: pagina.equipoSeleccionado === "Ventanas"
-                      ? "Porcentaje de apertura"
-                      : "Porcentaje de despliegue"
+            Label {
+                visible: !pagina.equipoControl.porcentual
+
+                text: "Acción solicitada"
 
                 font.pixelSize: 14
                 font.bold: true
-                color: "#68746c"
+                color: "#263238"
+            }
+
+            Desplegable {
+                id: selectorAccion
+
+                visible: !pagina.equipoControl.porcentual
+
+                Layout.fillWidth: true
+
+                model: pagina.equipoControl.nombre === "Válvula 1"
+                       ? ["Abrir", "Cerrar"]
+                       : ["Encender", "Apagar"]
+
+                currentIndex: pagina.accionTemporal ? 0 : 1
+
+                onActivated: function(index) {
+                    pagina.accionTemporal = index === 0
+                }
+            }
+
+            // EQUIPOS PORCENTUALES
+
+            Label {
+                visible: pagina.equipoControl.porcentual
+
+                text: pagina.equipoControl.nombre === "Ventanas"
+                      ? "Nueva apertura"
+                      : "Nuevo despliegue"
+
+                font.pixelSize: 14
+                font.bold: true
+                color: "#263238"
             }
 
             Slider {
-                Layout.fillWidth: true
+                id: deslizador
 
-                visible: pagina.equipoSeleccionado === "Ventanas" ||
-                         pagina.equipoSeleccionado === "Mallas"
+                visible: pagina.equipoControl.porcentual
+
+                Layout.fillWidth: true
+                Layout.preferredHeight: 48
 
                 from: 0
                 to: 100
@@ -558,77 +677,167 @@ Item {
 
                 onMoved: {
                     pagina.valorTemporal = Math.round(value)
-                }
-            }
 
-            Label {
-                visible: pagina.equipoSeleccionado === "Ventanas" ||
-                         pagina.equipoSeleccionado === "Mallas"
-
-                text: pagina.valorTemporal + " %"
-
-                font.pixelSize: 24
-                font.bold: true
-                color: "#315c4d"
-
-                Layout.alignment: Qt.AlignHCenter
-            }
-
-            Label {
-                Layout.fillWidth: true
-
-                text: "Los cambios se aplicarán al confirmar."
-
-                color: "#68746c"
-                font.pixelSize: 13
-                wrapMode: Text.WordWrap
-            }
-        }
-
-        // BOTONES DE CONFIRMACIÓN
-        footer: RowLayout {
-            width: parent.width
-            spacing: 12
-
-            Button {
-                text: "Cancelar"
-
-                Layout.preferredWidth: 150
-                Layout.preferredHeight: 46
-
-                onClicked: dialogoControl.reject()
-            }
-
-            Item {
-                Layout.fillWidth: true
-            }
-
-            Button {
-                text: "Aceptar"
-
-                Layout.preferredWidth: 150
-                Layout.preferredHeight: 46
-
-                onClicked: {
-                    pagina.aplicarControl()
-                    dialogoControl.accept()
+                    campoPorcentaje.text =
+                        String(pagina.valorTemporal)
                 }
 
                 background: Rectangle {
-                    color: "#315c4d"
-                    radius: 5
+                    x: deslizador.leftPadding
+
+                    y: deslizador.topPadding +
+                       (deslizador.availableHeight - height) / 2
+
+                    width: deslizador.availableWidth
+                    height: 6
+                    radius: 3
+
+                    color: "#d5dce0"
+
+                    Rectangle {
+                        width: deslizador.visualPosition *
+                               parent.width
+
+                        height: parent.height
+                        radius: 3
+                        color: "#34454d"
+                    }
                 }
 
-                contentItem: Text {
-                    text: "Aceptar"
+                handle: Rectangle {
+                    x: deslizador.leftPadding +
+                       deslizador.visualPosition *
+                       (deslizador.availableWidth - width)
 
-                    color: "white"
+                    y: deslizador.topPadding +
+                       (deslizador.availableHeight - height) / 2
+
+                    width: 30
+                    height: 30
+                    radius: 15
+
+                    color: deslizador.pressed
+                           ? "#263238" : "#34454d"
+
+                    border.color: "#ffffff"
+                    border.width: 2
+                }
+            }
+
+            RowLayout {
+                visible: pagina.equipoControl.porcentual
+
+                Layout.alignment: Qt.AlignHCenter
+
+                TextField {
+                    id: campoPorcentaje
+
+                    Layout.preferredWidth: 90
+                    Layout.preferredHeight: 48
+
+                    text: "0"
+
+                    font.pixelSize: 20
                     font.bold: true
+                    color: "#263238"
 
                     horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                    selectByMouse: true
+
+                    inputMethodHints: Qt.ImhDigitsOnly
+
+                    validator: IntValidator {
+                        bottom: 0
+                        top: 100
+                    }
+
+                    onTextEdited: {
+                        if (acceptableInput)
+                            pagina.valorTemporal = Number(text)
+                    }
+
+                    background: Rectangle {
+                        color: "#ffffff"
+                        radius: 5
+
+                        border.color:
+                            !campoPorcentaje.acceptableInput
+                            ? "#c62828"
+                            : campoPorcentaje.activeFocus
+                              ? "#607d8b" : "#c5cbd0"
+                    }
+                }
+
+                Label {
+                    text: "%"
+                    font.pixelSize: 20
+                    font.bold: true
+                    color: "#263238"
+                }
+            }
+
+            Label {
+                visible: pagina.equipoControl.porcentual
+
+                Layout.fillWidth: true
+
+                text: "Introduce un valor entre 0 y 100 %."
+
+                font.pixelSize: 13
+
+                color: campoPorcentaje.acceptableInput
+                       ? "#59636a" : "#a52222"
+            }
+
+            Label {
+                Layout.fillWidth: true
+
+                text: "La acción se aplicará a los datos " +
+                      "locales de prueba al confirmar."
+
+                color: "#59636a"
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
+            }
+
+            // BOTONES
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                BotonAccion {
+                    text: "Cancelar"
+                    principal: false
+
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+
+                    onClicked: dialogoControl.reject()
+                }
+
+                BotonAccion {
+                    text: "Aceptar"
+
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+
+                    enabled: !pagina.equipoControl.averiado
+                             && pagina.equipoControl.modo === "Manual"
+                             && (
+                                 pagina.equipoControl.porcentual
+                                 ? campoPorcentaje.acceptableInput
+                                   && Number(campoPorcentaje.text)
+                                      !== pagina.equipoControl.valor
+                                 : pagina.accionTemporal
+                                   !== pagina.equipoControl.valor
+                             )
+
+                    onClicked: dialogoControl.accept()
                 }
             }
         }
+
+        onAccepted: pagina.aplicarControl()
     }
 }

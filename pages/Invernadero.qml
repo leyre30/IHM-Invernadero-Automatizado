@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -10,11 +9,9 @@ Item {
 
     property int invernaderoSeleccionado: 1
 
-    // Adaptación a ambas resoluciones
     property bool compacto: width < 1000 || height < 650
     property int margen: compacto ? 16 : 24
 
-    // Señales de navegación
     signal cambiarInvernadero(int numero)
     signal abrirRiegoClima()
     signal abrirActuadores()
@@ -74,6 +71,20 @@ Item {
     property var datosActuales:
         datosInvernaderos[invernaderoSeleccionado - 1]
 
+    // Comprobar disponibilidad de una lectura
+    function datoDisponible(valor) {
+        return valor !== undefined
+                && valor !== null
+                && valor !== ""
+                && valor !== "Sin datos"
+    }
+
+    // FONDO GENERAL
+    Rectangle {
+        anchors.fill: parent
+        color: "#f4f5f6"
+    }
+
     ScrollView {
         id: scroll
 
@@ -96,7 +107,7 @@ Item {
 
                 font.pixelSize: pagina.compacto ? 24 : 29
                 font.bold: true
-                color: "#252b28"
+                color: "#263238"
             }
 
             // SELECTOR DE INVERNADERO
@@ -146,7 +157,12 @@ Item {
                     ]
 
                     delegate: Rectangle {
+                        id: variable
+
                         required property var modelData
+
+                        property bool disponible:
+                            pagina.datoDisponible(modelData.valor)
 
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
@@ -155,8 +171,12 @@ Item {
                         Layout.preferredHeight:
                             pagina.compacto ? 78 : 105
 
-                        color: "white"
-                        border.color: "#c8d1cb"
+                        color: variable.disponible
+                               ? "#ffffff" : "#eeeeee"
+
+                        border.color: variable.disponible
+                                      ? "#c5cbd0" : "#b0b0b0"
+
                         radius: 7
 
                         ColumnLayout {
@@ -169,29 +189,37 @@ Item {
                             Label {
                                 Layout.fillWidth: true
 
-                                text: modelData.nombre
+                                text: variable.modelData.nombre
+
                                 font.pixelSize:
                                     pagina.compacto ? 12 : 14
 
                                 font.bold: true
-                                color: "#68746c"
+                                color: "#59636a"
                                 wrapMode: Text.WordWrap
                             }
 
                             Label {
                                 Layout.fillWidth: true
 
-                                text: modelData.valor
+                                text: variable.disponible
+                                      ? variable.modelData.valor
+                                      : "? Sin datos"
 
                                 font.pixelSize:
-                                    pagina.compacto
-                                    ? (modelData.nombre ===
-                                       "Humedad del suelo" ? 16 : 21)
-                                    : (modelData.nombre ===
-                                       "Humedad del suelo" ? 21 : 25)
+                                    !variable.disponible
+                                    ? (pagina.compacto ? 15 : 19)
+                                    : pagina.compacto
+                                      ? (variable.modelData.nombre ===
+                                         "Humedad del suelo" ? 16 : 21)
+                                      : (variable.modelData.nombre ===
+                                         "Humedad del suelo" ? 21 : 25)
 
                                 font.bold: true
-                                color: "#252b28"
+
+                                color: variable.disponible
+                                       ? "#263238" : "#626262"
+
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -206,8 +234,8 @@ Item {
                 Layout.preferredHeight:
                     pagina.compacto ? 115 : 155
 
-                color: "white"
-                border.color: "#c8d1cb"
+                color: "#ffffff"
+                border.color: "#c5cbd0"
                 radius: 7
 
                 ColumnLayout {
@@ -224,7 +252,7 @@ Item {
                             pagina.compacto ? 17 : 20
 
                         font.bold: true
-                        color: "#252b28"
+                        color: "#263238"
                     }
 
                     RowLayout {
@@ -235,7 +263,16 @@ Item {
                             model: pagina.datosActuales.actuadores
 
                             delegate: ColumnLayout {
+                                id: equipo
+
                                 required property var modelData
+
+                                property bool averiado:
+                                    modelData.estado === "Averiada"
+                                    || modelData.estado === "Averiado"
+
+                                property bool sinDatos:
+                                    !pagina.datoDisponible(modelData.estado)
 
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -246,31 +283,63 @@ Item {
                                 Label {
                                     Layout.fillWidth: true
 
-                                    text: modelData.nombre
+                                    text: equipo.modelData.nombre
 
                                     font.pixelSize:
                                         pagina.compacto ? 12 : 14
 
                                     font.bold: true
-                                    color: "#252b28"
+                                    color: "#263238"
                                     wrapMode: Text.WordWrap
                                 }
 
-                                Label {
+                                Rectangle {
                                     Layout.fillWidth: true
 
-                                    text: modelData.estado
+                                    Layout.preferredHeight:
+                                        pagina.compacto ? 34 : 40
 
-                                    font.pixelSize:
-                                        pagina.compacto ? 13 : 16
+                                    radius: 4
 
-                                    font.bold:
-                                        modelData.estado === "Averiada"
+                                    color: equipo.averiado
+                                           ? "#fff1d5"
+                                           : equipo.sinDatos
+                                             ? "#eeeeee"
+                                             : "#f4f5f6"
 
-                                    color: modelData.estado === "Averiada"
-                                           ? "#a66b12" : "#252b28"
+                                    border.color: equipo.averiado
+                                                  ? "#d5a84d"
+                                                  : "#dce0e3"
 
-                                    wrapMode: Text.WordWrap
+                                    Label {
+                                        anchors.fill: parent
+                                        anchors.margins: 4
+
+                                        text: equipo.averiado
+                                              ? "⚠ " + equipo.modelData.estado
+                                              : equipo.sinDatos
+                                                ? "? Sin datos"
+                                                : equipo.modelData.estado
+
+                                        font.pixelSize:
+                                            pagina.compacto ? 12 : 15
+
+                                        font.bold: equipo.averiado
+
+                                        color: equipo.averiado
+                                               ? "#805a16"
+                                               : equipo.sinDatos
+                                                 ? "#626262"
+                                                 : "#263238"
+
+                                        horizontalAlignment:
+                                            Text.AlignHCenter
+
+                                        verticalAlignment:
+                                            Text.AlignVCenter
+
+                                        wrapMode: Text.WordWrap
+                                    }
                                 }
                             }
                         }
@@ -283,56 +352,56 @@ Item {
                 Layout.fillWidth: true
                 spacing: 12
 
-                Button {
-                    text: "Riego y clima"
+                Repeater {
+                    model: ["Riego y clima", "Actuadores"]
 
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight:
-                        pagina.compacto ? 44 : 50
+                    delegate: Button {
+                        id: botonAcceso
 
-                    onClicked: pagina.abrirRiegoClima()
+                        required property int index
+                        required property string modelData
 
-                    background: Rectangle {
-                        color: "#315c4d"
-                        radius: 5
-                    }
+                        text: modelData
 
-                    contentItem: Text {
-                        text: "Riego y clima"
-                        color: "white"
-                        font.bold: true
-                        font.pixelSize: 14
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
 
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
+                        Layout.preferredHeight:
+                            pagina.compacto ? 48 : 50
 
-                Button {
-                    text: "Actuadores"
+                        onClicked: {
+                            if (index === 0)
+                                pagina.abrirRiegoClima()
+                            else
+                                pagina.abrirActuadores()
+                        }
 
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight:
-                        pagina.compacto ? 44 : 50
+                        background: Rectangle {
+                            radius: 5
 
-                    onClicked: pagina.abrirActuadores()
+                            color: botonAcceso.down
+                                   ? "#263238"
+                                   : botonAcceso.hovered
+                                     ? "#465a64"
+                                     : "#34454d"
 
-                    background: Rectangle {
-                        color: "white"
-                        border.color: "#c8d1cb"
-                        radius: 5
-                    }
+                            border.color: botonAcceso.activeFocus
+                                          ? "#90a4ae"
+                                          : "#34454d"
 
-                    contentItem: Text {
-                        text: "Actuadores"
-                        color: "#252b28"
-                        font.bold: true
-                        font.pixelSize: 14
+                            border.width:
+                                botonAcceso.activeFocus ? 2 : 1
+                        }
 
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
+                        contentItem: Text {
+                            text: botonAcceso.text
+                            color: "#ffffff"
+                            font.bold: true
+                            font.pixelSize: 14
+
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
                     }
                 }
             }
