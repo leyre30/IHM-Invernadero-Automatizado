@@ -1,6 +1,10 @@
+// HistoricosAmbientales.qml — tendencias (RF-11).
+// Práctica S4: MouseArea / Canvas para elegir un punto de la gráfica.
+// Práctica S8: ComboBox de variable e intervalo; validación de fechas.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import INVERNADERO
 
 import "../components"
 
@@ -31,28 +35,22 @@ Item {
         "°C", "°C", "%", "%", "W/m²", "%", "%"
     ]
 
-    // DATOS DE DEMOSTRACIÓN
-
-    property var series: [
-        [19, 21, 20, 23, 25, 27, 26, 24, 22, 21, 20, 19],
-        [12, 13, 14, 14, 16, 17, 18, 17, 16, 15, 14, 13],
-        [65, 67, 69, 72, 74, 73, 71, 69, 67, 65, 64, 63],
-        [50, 52, 54, 57, 59, 58, 56, 54, 52, 51, 50, 49],
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 40, 100],
-        [46, 45, 44, 43, 42, 41, 40, 39, 38, 42, 45, 46],
-        [39, 38, 37, 36, 35, 34, 33, 32, 31, 35, 38, 39]
-    ]
+    // MEDIDAS GUARDADAS EN EL FICHERO SQLITE
+    // Un valor nulo indica que en ese momento no había datos
 
     property var valores: []
     property var fechasValores: []
 
-    property string desdeConsultado: "14/12 · 22:00"
-    property string hastaConsultado: "15/12 · 08:00"
+    property string desdeConsultado: ""
+    property string hastaConsultado: ""
 
-    property real minimo: variableActual < 2 ? 10 : 0
+    // Límites del eje vertical: se ajustan a los datos
+    property real minimo: 0
+    property real maximo: 100
 
-    property real maximo: variableActual < 2 ? 30 :
-                          variableActual === 4 ? 150 : 100
+    property bool hayDatos: valores.some(function(v) {
+        return v !== null
+    })
 
     property bool intervaloValido:
         campoDesde.fechaValida &&
@@ -75,9 +73,12 @@ Item {
         var hora = Number(partes[3])
         var minuto = Number(partes[4])
 
-        var fecha = new Date(
-            2026, mes - 1, dia, hora, minuto
-        )
+        var anyo = new Date().getFullYear()
+        var fecha = new Date(anyo, mes - 1, dia, hora, minuto)
+
+        // En enero, una fecha de diciembre es del año anterior
+        if (fecha.getTime() > Date.now() + 24 * 3600 * 1000)
+            fecha = new Date(anyo - 1, mes - 1, dia, hora, minuto)
 
         if (fecha.getDate() !== dia ||
             fecha.getMonth() !== mes - 1 ||
@@ -120,40 +121,44 @@ Item {
 
     function actualizarGrafica() {
 
-        var diferencia = invernaderoConsultado - 1
-
-        var inicio = convertirFecha(desdeConsultado)
-        var fin = convertirFecha(hastaConsultado)
-
-        var inicioMuestras =
-            convertirFecha("14/12 · 22:00")
-
-        var finMuestras =
-            convertirFecha("15/12 · 08:00")
-
-        var datos = series[variableActual]
+        var puntos = supervisor.historicoVariable(
+            invernaderoConsultado,
+            variableActual,
+            convertirFecha(desdeConsultado),
+            convertirFecha(hastaConsultado) + 59999
+        )
 
         var nuevosValores = []
         var nuevasFechas = []
+        var menor = Infinity
+        var mayor = -Infinity
 
-        for (var i = 0; i < datos.length; i++) {
+        for (var i = 0; i < puntos.length; i++) {
+            var valor = puntos[i].valor
 
-            var instante = inicioMuestras +
-                Math.round(
-                    i * (finMuestras - inicioMuestras) /
-                    (datos.length - 1) / 60000
-                ) * 60000
-
-            if (instante >= inicio && instante <= fin) {
-
-                nuevosValores.push(
-                    variableActual === 4
-                    ? datos[i]
-                    : datos[i] + diferencia
-                )
-
-                nuevasFechas.push(instante)
+            if (valor === undefined || valor === null) {
+                valor = null
+            } else {
+                valor = Math.round(valor * 10) / 10
+                menor = Math.min(menor, valor)
+                mayor = Math.max(mayor, valor)
             }
+
+            nuevosValores.push(valor)
+            nuevasFechas.push(puntos[i].instante)
+        }
+
+        // Margen por arriba y por abajo, en múltiplos de 4 para que
+        // las líneas horizontales coincidan con números enteros
+        if (menor <= mayor) {
+            var paso = variableActual === 4 ? 100 : 4
+
+            minimo = Math.floor((menor - 1) / paso) * paso
+            maximo = Math.ceil((mayor + 1) / paso) * paso
+
+            // Las humedades y la radiación no pueden ser negativas
+            if (variableActual >= 2)
+                minimo = Math.max(0, minimo)
         }
 
         puntoSeleccionado = -1
@@ -163,10 +168,27 @@ Item {
         grafica.requestPaint()
     }
 
-    Component.onCompleted: consultar()
+    // Últimos 10 minutos, incluido el minuto actual
+
+    function mostrarRecientes() {
+        campoDesde.text = formatearFecha(Date.now() - 10 * 60000)
+        campoHasta.text = formatearFecha(Date.now())
+        consultar()
+    }
+
+    Component.onCompleted: mostrarRecientes()
+
+    // Al entrar en la pantalla se cargan las medidas más recientes,
+    // salvo que el usuario haya elegido otro intervalo
+    property bool intervaloPropio: false
+
+    onVisibleChanged: {
+        if (visible && !intervaloPropio)
+            mostrarRecientes()
+    }
 
     onInvernaderoSeleccionadoChanged: {
-        if (grafica) {
+        if (grafica && desdeConsultado !== "") {
             invernaderoConsultado = invernaderoSeleccionado
             actualizarGrafica()
         }
@@ -364,7 +386,8 @@ Item {
 
                     CampoFecha {
                         id: campoDesde
-                        text: "14/12 · 22:00"
+
+                        onTextEdited: pagina.intervaloPropio = true
                     }
                 }
 
@@ -385,7 +408,8 @@ Item {
 
                     CampoFecha {
                         id: campoHasta
-                        text: "15/12 · 08:00"
+
+                        onTextEdited: pagina.intervaloPropio = true
                     }
                 }
 
@@ -585,7 +609,7 @@ Item {
 
                             ctx.clearRect(0, 0, width, height)
 
-                            if (pagina.valores.length === 0) {
+                            if (!pagina.hayDatos) {
 
                                 ctx.fillStyle = "#59636a"
                                 ctx.font = "14px sans-serif"
@@ -637,16 +661,26 @@ Item {
 
                             ctx.beginPath()
 
+                            // Donde no hay datos la línea se corta
+                            var cortada = true
+
                             for (var j = 0;
                                  j < pagina.valores.length; j++) {
+
+                                if (pagina.valores[j] === null) {
+                                    cortada = true
+                                    continue
+                                }
 
                                 var x = posicionX(j)
                                 var py = posicionY(pagina.valores[j])
 
-                                if (j === 0)
+                                if (cortada)
                                     ctx.moveTo(x, py)
                                 else
                                     ctx.lineTo(x, py)
+
+                                cortada = false
                             }
 
                             ctx.stroke()
@@ -655,6 +689,9 @@ Item {
 
                             for (var k = 0;
                                  k < pagina.valores.length; k++) {
+
+                                if (pagina.valores[k] === null)
+                                    continue
 
                                 var seleccionado =
                                     k === pagina.puntoSeleccionado
@@ -666,7 +703,7 @@ Item {
                                 ctx.arc(
                                     posicionX(k),
                                     posicionY(pagina.valores[k]),
-                                    seleccionado ? 7 : 4,
+                                    seleccionado ? 7 : 3,
                                     0,
                                     Math.PI * 2
                                 )
@@ -721,7 +758,7 @@ Item {
 
                             onClicked: function(mouse) {
 
-                                if (pagina.valores.length === 0)
+                                if (!pagina.hayDatos)
                                     return
 
                                 if (mouse.x < grafica.izquierda ||
@@ -775,13 +812,18 @@ Item {
                                         ]
                                     ) +
                                     "  |  " +
-                                    pagina.valores[
+                                    (pagina.valores[
                                         pagina.puntoSeleccionado
-                                    ] +
-                                    " " +
-                                    pagina.unidades[pagina.variableActual]
+                                    ] === null
+                                     ? "Sin datos"
+                                     : pagina.valores[
+                                           pagina.puntoSeleccionado
+                                       ] + " " +
+                                       pagina.unidades[
+                                           pagina.variableActual
+                                       ])
 
-                                  : pagina.valores.length === 0
+                                  : !pagina.hayDatos
                                     ? "Selecciona otro periodo de consulta."
                                     : "Toca un punto para consultar su fecha y valor."
 
@@ -800,7 +842,7 @@ Item {
                     Label {
                         Layout.fillWidth: true
 
-                        text: "Datos de demostración."
+                        text: "Medidas guardadas cada 5 segundos."
                         font.pixelSize: 11
                         color: "#59636a"
                     }

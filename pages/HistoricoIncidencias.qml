@@ -1,12 +1,20 @@
+// HistoricoIncidencias.qml — historial de alarmas y eventos (RF-08).
+// Práctica S6: tabla filtrable. Al pulsar una fila se ven los detalles.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import INVERNADERO
 
 Item {
     id: pagina
 
+    property var registroDetalle: null
+    property bool mostrarVolver: false
+
     property bool compacto: width < 1000 || height < 650
     property int margen: compacto ? 16 : 24
+
+    signal volverAAlarmas()
 
     // OPCIONES DE LOS FILTROS
 
@@ -22,7 +30,6 @@ Item {
         "Bombas",
         "Válvulas",
         "Ventanas",
-        "Ventiladores",
         "Calefacción",
         "Mallas",
         "Sensores",
@@ -36,50 +43,9 @@ Item {
         "Todo el histórico"
     ]
 
-    // DATOS DE DEMOSTRACIÓN
+    // REGISTROS GUARDADOS EN EL FICHERO SQLITE
 
-    property var incidencias: [
-        {
-            incidencia: "Bomba averiada",
-            invernadero: 3,
-            equipo: "Bomba 1",
-            categoria: "Bombas",
-            activacion: "5/12 · 08:15",
-            finalizacion: "—",
-            estado: "ACTIVA",
-            dias: 10
-        },
-        {
-            incidencia: "Bomba averiada",
-            invernadero: 3,
-            equipo: "Bomba 1",
-            categoria: "Bombas",
-            activacion: "12/12 · 10:20",
-            finalizacion: "12/12 · 11:10",
-            estado: "Finalizada",
-            dias: 3
-        },
-        {
-            incidencia: "Sensor sin datos",
-            invernadero: 1,
-            equipo: "Sensor 1",
-            categoria: "Sensores",
-            activacion: "12/12 · 09:00",
-            finalizacion: "12/12 · 09:33",
-            estado: "Finalizada",
-            dias: 3
-        },
-        {
-            incidencia: "Helada",
-            invernadero: 2,
-            equipo: "Calefacción",
-            categoria: "Calefacción",
-            activacion: "11/12 · 04:12",
-            finalizacion: "11/12 · 06:00",
-            estado: "Finalizada",
-            dias: 4
-        }
-    ]
+    property var incidencias: []
 
     property var resultados: filtrar()
 
@@ -103,71 +69,25 @@ Item {
                 filtroEquipo.currentIndex === 0 ||
                 item.categoria === filtroEquipo.currentText
 
-            var coincidePeriodo = true
-
             // LAS INCIDENCIAS ACTIVAS SIGUEN MOSTRÁNDOSE
 
-            if (item.estado !== "ACTIVA") {
+            var dias = [1, 7, 30, Infinity]
+                       [filtroPeriodo.currentIndex]
 
-                switch (filtroPeriodo.currentIndex) {
+            var antiguedad = (Date.now() - item.instante) /
+                             (24 * 3600 * 1000)
 
-                case 0:
-                    coincidePeriodo = item.dias < 1
-                    break
-
-                case 1:
-                    coincidePeriodo = item.dias <= 7
-                    break
-
-                case 2:
-                    coincidePeriodo = item.dias <= 30
-                    break
-
-                case 3:
-                    coincidePeriodo = true
-                    break
-                }
-            }
+            var coincidePeriodo =
+                item.estado === "ACTIVA" || antiguedad <= dias
 
             return coincideInvernadero &&
                    coincideEquipo &&
                    coincidePeriodo
 
-        }).sort(function(a, b) {
-
-            // PRIMERO LAS INCIDENCIAS ACTIVAS
-
-            if (a.estado === "ACTIVA" &&
-                b.estado !== "ACTIVA")
-                return -1
-
-            if (b.estado === "ACTIVA" &&
-                a.estado !== "ACTIVA")
-                return 1
-
-            // DESPUÉS LAS MÁS RECIENTES
-
-            return fechaOrden(b.activacion) -
-                   fechaOrden(a.activacion)
         })
-    }
 
-    function fechaOrden(texto) {
-
-        var partes = texto.match(
-            /^(\d{1,2})\/(\d{1,2}) · (\d{2}):(\d{2})$/
-        )
-
-        if (!partes)
-            return 0
-
-        return new Date(
-            2026,
-            Number(partes[2]) - 1,
-            Number(partes[1]),
-            Number(partes[3]),
-            Number(partes[4])
-        ).getTime()
+        // El orden (activas primero y después las más recientes)
+        // ya viene dado por la consulta a la base de datos
     }
 
     function restablecerFiltros() {
@@ -290,14 +210,44 @@ Item {
 
             spacing: pagina.compacto ? 12 : 20
 
-            // TÍTULO
+            // Flecha atrás: solo si se llegó desde la pestaña Alarmas
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
 
-            Label {
-                text: "Histórico de incidencias"
+                Button {
+                    id: botonVolver
+                    visible: pagina.mostrarVolver
+                    Layout.preferredWidth: 48
+                    Layout.preferredHeight: 48
+                    Accessible.name: "Volver a alarmas"
+                    onClicked: pagina.volverAAlarmas()
 
-                font.pixelSize: pagina.compacto ? 24 : 30
-                font.bold: true
-                color: "#263238"
+                    background: Rectangle {
+                        radius: Estilo.radioSuave
+                        color: botonVolver.down ? "#D5DCE0" : Estilo.superficie
+                        border.color: Estilo.borde
+                    }
+
+                    contentItem: Text {
+                        text: "←"
+                        font.family: Estilo.fuente
+                        font.pixelSize: 22
+                        font.bold: true
+                        color: Estilo.texto
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: "Historial de alarmas e incidencias"
+                    font.family: Estilo.fuente
+                    font.pixelSize: pagina.compacto ? 22 : 28
+                    font.bold: true
+                    color: Estilo.texto
+                }
             }
 
             // FILTROS SUPERIORES
@@ -390,8 +340,8 @@ Item {
 
                     text: pagina.resultados.length +
                           (pagina.resultados.length === 1
-                           ? " incidencia encontrada"
-                           : " incidencias encontradas")
+                           ? " registro encontrado"
+                           : " registros encontrados")
 
                     font.pixelSize: pagina.compacto ? 13 : 15
                     font.bold: true
@@ -540,6 +490,14 @@ Item {
                             border.color: "#c5cbd0"
                             radius: 4
 
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    pagina.registroDetalle = fila.modelData
+                                    dialogoDetalle.open()
+                                }
+                            }
+
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.leftMargin: 8
@@ -602,7 +560,7 @@ Item {
                                         text:
                                             fila.modelData.estado === "ACTIVA"
                                             ? "⚠ ACTIVA"
-                                            : "Finalizada"
+                                            : fila.modelData.estado
 
                                         color:
                                             fila.modelData.estado === "ACTIVA"
@@ -636,7 +594,7 @@ Item {
 
                         visible: listado.count === 0
 
-                        text: "No hay incidencias para los filtros seleccionados."
+                        text: "No hay registros para los filtros seleccionados."
 
                         font.pixelSize: pagina.compacto ? 13 : 16
                         color: "#59636a"
@@ -679,11 +637,40 @@ Item {
             Label {
                 Layout.fillWidth: true
 
-                text: "Datos de demostración."
+                text: "Los registros marcados como «Evento» son cambios de " +
+                      "modo, órdenes manuales y ajustes."
 
                 font.pixelSize: 11
                 color: "#59636a"
+                wrapMode: Text.WordWrap
             }
+        }
+    }
+
+    Dialog {
+        id: dialogoDetalle
+        anchors.centerIn: Overlay.overlay
+        parent: Overlay.overlay
+        modal: true
+        width: Math.min(520, pagina.width - 40)
+        title: "Detalle del registro"
+        standardButtons: Dialog.Close
+
+        contentItem: Label {
+            width: dialogoDetalle.availableWidth
+            wrapMode: Text.WordWrap
+            font.family: Estilo.fuente
+            font.pixelSize: Estilo.fuenteCuerpo
+            text: pagina.registroDetalle
+                  ? pagina.registroDetalle.incidencia
+                    + "\nInvernadero " + pagina.registroDetalle.invernadero
+                    + " · " + pagina.registroDetalle.equipo
+                    + "\nActivación: " + pagina.registroDetalle.activacion
+                    + "\nFinalización: " + pagina.registroDetalle.finalizacion
+                    + "\nEstado: " + pagina.registroDetalle.estado
+                    + (pagina.registroDetalle.reconocida
+                       ? "\nReconocida: sí" : "\nReconocida: no")
+                  : ""
         }
     }
 }

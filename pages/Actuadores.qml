@@ -1,6 +1,9 @@
+// Actuadores.qml — modo manual/automático y control (RF-09, RF-10).
+// Práctica S8: ComboBox, Slider y validación.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import INVERNADERO
 
 import "../components"
 
@@ -14,105 +17,59 @@ Item {
 
     signal cambiarInvernadero(int numero)
 
-    // DATOS DE DEMOSTRACIÓN INDEPENDIENTES
+    // DATOS DE LOS EQUIPOS
 
-    function crearEquipos(numero) {
-        return [
-            {
-                nombre: "Bomba 1",
-                modo: "Automático",
-                valor: true,
-                averiado: numero === 3,
-                porcentual: false
-            },
-            {
-                nombre: "Válvula 1",
-                modo: "Manual",
-                valor: true,
-                averiado: false,
-                porcentual: false
-            },
-            {
-                nombre: "Ventanas",
-                modo: "Automático",
-                valor: numero === 1 ? 25 : 30,
-                averiado: false,
-                porcentual: true
-            },
-            {
-                nombre: "Calefacción",
-                modo: "Automático",
-                valor: false,
-                averiado: false,
-                porcentual: false
-            },
-            {
-                nombre: "Mallas",
-                modo: "Automático",
-                valor: 50,
-                averiado: false,
-                porcentual: true
-            }
-        ]
-    }
-
-    property var datosEquipos: [
-        crearEquipos(1),
-        crearEquipos(2),
-        crearEquipos(3)
-    ]
+    property var invernaderos: []
 
     property var equiposActuales:
-        datosEquipos[invernaderoSeleccionado - 1]
+        invernaderos[invernaderoSeleccionado - 1].listaEquipos
 
     property int equipoSeleccionado: 0
     property int invernaderoControl: 1
 
     property var equipoControl:
-        datosEquipos[invernaderoControl - 1]
-                    [equipoSeleccionado]
+        invernaderos[invernaderoControl - 1]
+            .listaEquipos[equipoSeleccionado]
 
     property int valorTemporal: 0
     property bool accionTemporal: false
 
     property string mensaje: ""
+    property bool error: false
+    property bool ordenPendiente: false
 
     // FUNCIONES
 
     function textoEstado(equipo) {
-        if (equipo.averiado)
-            return "⚠ Averiada"
+        if (!equipo.disponible)
+            return "? Sin datos"
 
-        if (equipo.porcentual)
-            return equipo.valor + " %"
+        return (equipo.averiado ? "⚠ " : "") + equipo.estado
+    }
 
-        if (equipo.nombre === "Válvula 1")
-            return equipo.valor ? "Abierta" : "Cerrada"
-
-        if (equipo.nombre === "Calefacción")
-            return equipo.valor ? "Activa" : "Inactiva"
-
-        return equipo.valor ? "Encendida" : "Apagada"
+    function mostrarResultado(correcto, texto) {
+        error = !correcto
+        mensaje = correcto
+                  ? "✓ " + texto
+                  : "⚠ No se ha podido realizar la operación."
     }
 
     function cambiarModo(indice, nuevoModo) {
-        if (equiposActuales[indice].averiado)
-            return
+        var correcto = supervisor.cambiarModo(
+            invernaderoSeleccionado, indice, nuevoModo === "Manual"
+        )
 
-        var copia = JSON.parse(JSON.stringify(datosEquipos))
-
-        copia[invernaderoSeleccionado - 1]
-             [indice].modo = nuevoModo
-
-        datosEquipos = copia
-
-        mensaje = "✓ Modo actualizado en los datos de prueba."
+        mostrarResultado(
+            correcto,
+            equiposActuales[indice].nombre + ": modo " +
+            nuevoModo.toLowerCase() + "."
+        )
     }
 
     function abrirControl(indice) {
         var equipo = equiposActuales[indice]
 
-        if (equipo.averiado || equipo.modo !== "Manual")
+        if (!equipo.disponible || equipo.averiado || equipo.modo !== "Manual")
             return
 
         invernaderoControl = invernaderoSeleccionado
@@ -132,23 +89,26 @@ Item {
     function aplicarControl() {
         var equipo = equipoControl
 
-        if (equipo.averiado || equipo.modo !== "Manual")
+        if (!equipo.disponible || equipo.averiado || equipo.modo !== "Manual")
             return
 
         if (equipo.porcentual && !campoPorcentaje.acceptableInput)
             return
 
-        var copia = JSON.parse(JSON.stringify(datosEquipos))
-
-        copia[invernaderoControl - 1]
-             [equipoSeleccionado].valor =
-                equipo.porcentual
-                ? Number(campoPorcentaje.text)
-                : accionTemporal
-
-        datosEquipos = copia
-
-        mensaje = "✓ Cambio aplicado a los datos locales de prueba."
+        var inv = invernaderoControl
+        var indice = equipoSeleccionado
+        var valor = equipo.porcentual ? Number(campoPorcentaje.text)
+                                     : (accionTemporal ? 1 : 0)
+        error = false
+        mensaje = "Orden enviada: " + equipo.nombre + "."
+        ordenPendiente = true
+        Qt.callLater(function() {
+            var correcto = supervisor.controlar(inv, indice, valor)
+            ordenPendiente = false
+            var confirmado = pagina.invernaderos[inv - 1].listaEquipos[indice]
+            mostrarResultado(correcto, confirmado.nombre + ": estado confirmado · "
+                             + confirmado.estado.toLowerCase() + ".")
+        })
     }
 
     onInvernaderoSeleccionadoChanged: mensaje = ""
@@ -335,7 +295,8 @@ Item {
 
             model: ["Automático", "Manual"]
 
-            enabled: !fila.equipo.averiado
+            enabled: !pagina.ordenPendiente && !fila.equipo.averiado
+                     && fila.equipo.disponible
 
             currentIndex:
                 fila.equipo.modo === "Manual" ? 1 : 0
@@ -356,8 +317,9 @@ Item {
             Layout.preferredWidth:
                 pagina.compacto ? 100 : 125
 
-            enabled: fila.equipo.modo === "Manual"
+            enabled: !pagina.ordenPendiente && fila.equipo.modo === "Manual"
                      && !fila.equipo.averiado
+                     && fila.equipo.disponible
 
             onClicked: pagina.abrirControl(fila.indice)
         }
@@ -388,13 +350,33 @@ Item {
 
             spacing: pagina.compacto ? 10 : 20
 
-            Label {
-                text: "Actuadores · Invernadero " +
-                      pagina.invernaderoSeleccionado
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 16
 
-                font.pixelSize: pagina.compacto ? 24 : 29
-                font.bold: true
-                color: "#263238"
+                Label {
+                    text: "Actuadores · Invernadero " +
+                          pagina.invernaderoSeleccionado
+
+                    font.pixelSize: pagina.compacto ? 24 : 29
+                    font.bold: true
+                    color: "#263238"
+                }
+
+                // Resultado de la última acción
+
+                Label {
+                    Layout.fillWidth: true
+
+                    text: pagina.mensaje
+
+                    font.pixelSize: pagina.compacto ? 13 : 15
+                    font.bold: true
+                    color: pagina.error ? "#a52222" : pagina.ordenPendiente ? "#37474F" : "#305b49"
+
+                    horizontalAlignment: Text.AlignRight
+                    wrapMode: Text.WordWrap
+                }
             }
 
             SelectorInvernadero {
@@ -473,17 +455,18 @@ Item {
                     // FILAS
 
                     Repeater {
-                        model: pagina.equiposActuales
+                        // Número de equipos: así las filas no se
+                        // vuelven a crear cada vez que llegan datos
+                        model: pagina.equiposActuales.length
 
                         delegate: ColumnLayout {
                             required property int index
-                            required property var modelData
 
                             Layout.fillWidth: true
                             spacing: 0
 
                             FilaActuador {
-                                equipo: modelData
+                                equipo: pagina.equiposActuales[index]
                                 indice: index
                             }
 
@@ -529,19 +512,6 @@ Item {
                 }
             }
 
-            Label {
-                visible: pagina.mensaje !== ""
-
-                Layout.fillWidth: true
-
-                text: pagina.mensaje
-
-                font.pixelSize: 13
-                font.bold: true
-                color: "#305b49"
-
-                wrapMode: Text.WordWrap
-            }
         }
     }
 
@@ -636,7 +606,7 @@ Item {
 
                 Layout.fillWidth: true
 
-                model: pagina.equipoControl.nombre === "Válvula 1"
+                model: pagina.equipoControl.tipo === "valvula"
                        ? ["Abrir", "Cerrar"]
                        : ["Encender", "Apagar"]
 
@@ -792,8 +762,7 @@ Item {
             Label {
                 Layout.fillWidth: true
 
-                text: "La acción se aplicará a los datos " +
-                      "locales de prueba al confirmar."
+                text: "La orden se enviará al equipo al confirmar."
 
                 color: "#59636a"
                 font.pixelSize: 13
@@ -823,6 +792,7 @@ Item {
                     Layout.preferredWidth: 1
 
                     enabled: !pagina.equipoControl.averiado
+                             && pagina.equipoControl.disponible
                              && pagina.equipoControl.modo === "Manual"
                              && (
                                  pagina.equipoControl.porcentual

@@ -1,522 +1,690 @@
+// Alarmas.qml — pestañas carpeta Alarmas / Avisos.
+// Práctica S6 (tablas) y S7 (pestañas). Badge centrado en esquina superior derecha.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import INVERNADERO
+
+import "../components"
 
 Item {
     id: pagina
 
     property bool compacto: width < 1000 || height < 650
-    property int margen: compacto ? 16 : 24
+    property int margen: compacto ? 12 : 16
 
-    // ALARMAS DE DEMOSTRACIÓN
+    property var alarmas: []
+    property int alarmaSeleccionada: -1
+    property int pestana: 0
+    property int invAvisos: 1
+    property bool verHistorialAvisos: false
 
-    property var alarmas: [
-        {
-            prioridad: "Alta",
-            incidencia: "Bomba averiada",
-            lugar: "Invernadero 3\nBomba 1",
-            desde: "5/12 · 08:15",
-            reconocida: false
-        }
-    ]
+    signal irAEquipo(int numero)
+    signal verHistorial()
 
-    property int alarmaSeleccionada: 0
+    property var alarmasOrdenadas: alarmas.slice().sort(function(a, b) {
+        var pa = a.prioridad === "Crítica" ? 3 : a.prioridad === "Alta" ? 2 : 1
+        var pb = b.prioridad === "Crítica" ? 3 : b.prioridad === "Alta" ? 2 : 1
+        return pb - pa
+    })
 
-    // ORDENACIÓN POR PRIORIDAD
+    property var avisosSuelo: supervisor.avisos.filter(function(a) {
+        return a.tipo === "suelo" && a.invernadero === pagina.invAvisos
+    })
 
-    function nivelPrioridad(prioridad) {
-        if (prioridad === "Crítica")
-            return 3
+    property var avisosOtros: supervisor.avisos.filter(function(a) {
+        return a.tipo !== "suelo"
+    })
 
-        if (prioridad === "Alta")
-            return 2
-
-        return 1
+    function contarAvisosInv(n) {
+        return supervisor.avisos.filter(function(a) {
+            return a.tipo === "suelo" && a.invernadero === n
+        }).length
     }
-
-    property var alarmasOrdenadas: alarmas.slice().sort(
-        function(a, b) {
-            return nivelPrioridad(b.prioridad)
-                   - nivelPrioridad(a.prioridad)
-        }
-    )
-
-    // RECONOCER ALARMA SIN ELIMINARLA
 
     function reconocerAlarma() {
-        var copia = JSON.parse(JSON.stringify(alarmas))
-
-        if (alarmaSeleccionada >= 0 &&
-                alarmaSeleccionada < copia.length) {
-
-            copia[alarmaSeleccionada].reconocida = true
-            alarmas = copia
-        }
+        supervisor.reconocerAlarma(alarmaSeleccionada)
     }
-
-    // VENTANA DE DETALLE
 
     DetalleAlarma {
         id: detalleAlarma
-
         compacto: pagina.compacto
-
         onAlarmaReconocida: pagina.reconocerAlarma()
+        onIrAEquipo: pagina.irAEquipo(detalleAlarma.invernadero)
     }
 
-    // CELDA REUTILIZABLE
+    component FilaLeyenda: RowLayout {
+        property string etiqueta: ""
+        property color muestra: "transparent"
+        spacing: 10
+        Label {
+            text: etiqueta
+            font.family: Estilo.fuente
+            font.pixelSize: Estilo.fuenteCuerpo
+            color: Estilo.texto
+            Layout.preferredWidth: 120
+        }
+        Rectangle {
+            Layout.preferredWidth: 36
+            Layout.preferredHeight: 18
+            color: muestra
+            border.color: Estilo.borde
+            radius: Estilo.radioSuave
+        }
+    }
 
-    component Celda: Rectangle {
-        id: celda
-
-        property string texto: ""
-        property bool cabecera: false
+    // Fila de aviso azul: mensaje completo sin recortes
+    component FilaAviso: Rectangle {
+        property string mensaje: ""
+        property string col2: ""
+        property string col3: ""
+        property string col4: ""
 
         Layout.fillWidth: true
-        Layout.fillHeight: true
-        Layout.minimumWidth: 0
+        Layout.preferredHeight: Math.max(52, textoMsg.implicitHeight + 16)
+        color: Estilo.avisoInfoFondo
+        border.color: Estilo.avisoInfoBorde
+        radius: Estilo.radioSuave
 
-        color: cabecera ? "#e9ecef" : "#ffffff"
-        border.color: "#c5cbd0"
-        radius: 4
-
-        Label {
+        RowLayout {
             anchors.fill: parent
             anchors.margins: 8
+            spacing: 8
 
-            text: celda.texto
-
-            color: "#263238"
-            font.bold: celda.cabecera
-            font.pixelSize: pagina.compacto ? 13 : 16
-
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.WordWrap
+            Label {
+                id: textoMsg
+                Layout.fillWidth: true
+                Layout.preferredWidth: 3
+                text: mensaje
+                font.family: Estilo.fuente
+                font.pixelSize: Estilo.fuenteCuerpo
+                color: Estilo.avisoInfoTexto
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.preferredWidth: 70
+                text: col2
+                font.family: Estilo.fuente
+                font.pixelSize: Estilo.fuenteCuerpo
+                color: Estilo.texto
+                horizontalAlignment: Text.AlignHCenter
+            }
+            Label {
+                Layout.preferredWidth: 80
+                text: col3
+                font.family: Estilo.fuente
+                font.bold: true
+                font.pixelSize: Estilo.fuenteCuerpo
+                color: Estilo.avisoInfo
+                horizontalAlignment: Text.AlignHCenter
+            }
+            Label {
+                Layout.preferredWidth: 100
+                text: col4
+                font.family: Estilo.fuente
+                font.pixelSize: Estilo.fuenteCuerpo
+                color: Estilo.texto
+                horizontalAlignment: Text.AlignHCenter
+            }
         }
     }
-
-    // ETIQUETA DE PRIORIDAD
-
-    component Prioridad: Rectangle {
-        id: etiquetaPrioridad
-
-        property string texto: ""
-        property color colorTexto: "#263238"
-
-        radius: 4
-        border.color: "#c5cbd0"
-
-        Label {
-            anchors.fill: parent
-            anchors.margins: 4
-
-            text: etiquetaPrioridad.texto
-            color: etiquetaPrioridad.colorTexto
-
-            font.bold: true
-            font.pixelSize: pagina.compacto ? 13 : 16
-
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.WordWrap
-        }
-    }
-
-    // FONDO GENERAL
 
     Rectangle {
         anchors.fill: parent
-        color: "#f4f5f6"
+        color: Estilo.fondo
     }
 
-    ScrollView {
-        id: scroll
-
+    ColumnLayout {
         anchors.fill: parent
         anchors.margins: pagina.margen
+        spacing: 0
 
-        clip: true
-        contentWidth: availableWidth
+        Label {
+            text: "ALARMAS"
+            font.family: Estilo.fuente
+            font.pixelSize: pagina.compacto ? 22 : 26
+            font.bold: true
+            color: Estilo.texto
+            Layout.bottomMargin: 8
+        }
 
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        // Barra de pestañas: la activa se solapa con el panel (sin línea de separación)
+        RowLayout {
+            z: 2
+            Layout.fillWidth: true
+            spacing: 4
+            Layout.leftMargin: 4
+            Layout.rightMargin: 12
+            Layout.topMargin: 8
+            Layout.bottomMargin: -2
 
-        ColumnLayout {
-            width: scroll.availableWidth
-            spacing: pagina.compacto ? 12 : 18
-
-            // TÍTULO
-
-            Label {
-                text: "Alarmas activas"
-
-                font.pixelSize: pagina.compacto ? 24 : 29
-                font.bold: true
-                color: "#263238"
-            }
-
-            Label {
-                text: "Ordenadas por prioridad"
-
-                font.pixelSize: pagina.compacto ? 14 : 16
-                color: "#59636a"
-            }
-
-            // RESUMEN DE ALARMAS
-
-            Label {
-                text: pagina.alarmas.length +
-                      (pagina.alarmas.length === 1
-                       ? " alarma activa"
-                       : " alarmas activas") +
-                      " · " +
-                      pagina.alarmas.filter(function(a) {
-                          return !a.reconocida
-                      }).length +
-                      " pendientes de reconocimiento"
-
-                font.pixelSize: pagina.compacto ? 12 : 14
-                font.bold: true
-                color: "#263238"
-            }
-
-            // TABLA
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 0
-
-                // CABECERA
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 40
-                    spacing: 0
-
-                    Repeater {
-                        model: [
-                            "Prioridad",
-                            "Incidencia",
-                            "Lugar",
-                            "Desde",
-                            "Acción"
-                        ]
-
-                        delegate: Celda {
-                            required property int index
-                            required property string modelData
-
-                            texto: modelData
-                            cabecera: true
-
-                            Layout.preferredWidth:
-                                [15, 23, 24, 18, 20][index]
-                        }
-                    }
+            PestanaCarpeta {
+                texto: "Alarmas"
+                activa: pagina.pestana === 0
+                badge: pagina.alarmas.length
+                ancho: 130
+                onClicked: {
+                    pagina.pestana = 0
+                    pagina.verHistorialAvisos = false
                 }
+            }
+            PestanaCarpeta {
+                texto: "Avisos"
+                activa: pagina.pestana === 1
+                badge: supervisor.avisos.length
+                ancho: 130
+                onClicked: {
+                    pagina.pestana = 1
+                    pagina.verHistorialAvisos = false
+                }
+            }
+            Item { Layout.fillWidth: true }
+        }
 
-                // ALARMAS ACTIVAS
+        // Panel de contenido unido a la pestaña activa
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            color: Estilo.superficie
+            border.color: Estilo.borde
+            radius: Estilo.radio
 
-                Repeater {
-                    model: pagina.alarmasOrdenadas
+            // —— ALARMAS ——
+            Item {
+                anchors.fill: parent
+                anchors.margins: 14
+                visible: pagina.pestana === 0
 
-                    delegate: RowLayout {
-                        id: fila
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 10
 
-                        required property var modelData
-
+                    Label {
                         Layout.fillWidth: true
+                        text: pagina.alarmas.length +
+                              (pagina.alarmas.length === 1
+                               ? " alarma activa · ordenadas por prioridad"
+                               : " alarmas activas · ordenadas por prioridad")
+                        font.family: Estilo.fuente
+                        font.pixelSize: Estilo.fuenteCuerpo
+                        color: Estilo.textoSec
+                        wrapMode: Text.WordWrap
+                    }
 
-                        Layout.preferredHeight:
-                            pagina.compacto ? 88 : 105
-
-                        spacing: 0
-
-                        // PRIORIDAD
-
-                        Celda {
-                            Layout.preferredWidth: 15
-
-                            Prioridad {
-                                anchors.centerIn: parent
-
-                                width: parent.width - 12
-                                height: 40
-
-                                texto:
-                                    fila.modelData.prioridad === "Crítica"
-                                    ? "⚠ Crítica"
-                                    : fila.modelData.prioridad === "Alta"
-                                      ? "⚠ Alta"
-                                      : "? Sin datos"
-
-                                color:
-                                    fila.modelData.prioridad === "Crítica"
-                                    ? "#fce4e4"
-                                    : fila.modelData.prioridad === "Alta"
-                                      ? "#fff1d5"
-                                      : "#eeeeee"
-
-                                colorTexto:
-                                    fila.modelData.prioridad === "Crítica"
-                                    ? "#a52222"
-                                    : fila.modelData.prioridad === "Alta"
-                                      ? "#805a16"
-                                      : "#626262"
-
-                                border.color:
-                                    fila.modelData.prioridad === "Crítica"
-                                    ? "#c62828"
-                                    : fila.modelData.prioridad === "Alta"
-                                      ? "#d5a84d"
-                                      : "#b0b0b0"
+                    // Cabecera tabla
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 40
+                        color: Estilo.superficieSec
+                        radius: Estilo.radioSuave
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            Label {
+                                Layout.preferredWidth: 100
+                                text: "Prioridad"
+                                font.family: Estilo.fuente
+                                font.bold: true
+                                font.pixelSize: Estilo.fuenteCuerpo
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Incidencia"
+                                font.family: Estilo.fuente
+                                font.bold: true
+                                font.pixelSize: Estilo.fuenteCuerpo
+                            }
+                            Label {
+                                Layout.preferredWidth: 140
+                                text: "Lugar"
+                                font.family: Estilo.fuente
+                                font.bold: true
+                                font.pixelSize: Estilo.fuenteCuerpo
+                            }
+                            Label {
+                                Layout.preferredWidth: 100
+                                text: "Desde"
+                                font.family: Estilo.fuente
+                                font.bold: true
+                                font.pixelSize: Estilo.fuenteCuerpo
+                            }
+                            Label {
+                                Layout.preferredWidth: 110
+                                text: "Acción"
+                                font.family: Estilo.fuente
+                                font.bold: true
+                                font.pixelSize: Estilo.fuenteCuerpo
                             }
                         }
+                    }
 
-                        // INCIDENCIA Y RECONOCIMIENTO
+                    ScrollView {
+                        id: scrollAlarmas
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-                        Celda {
-                            Layout.preferredWidth: 23
+                        ColumnLayout {
+                            width: scrollAlarmas.availableWidth
+                            spacing: 6
 
-                            ColumnLayout {
-                                anchors.fill: parent
-                                anchors.margins: 8
-
-                                spacing: 4
-
-                                Label {
+                            Repeater {
+                                model: pagina.alarmasOrdenadas
+                                delegate: Rectangle {
+                                    required property var modelData
                                     Layout.fillWidth: true
+                                    Layout.preferredHeight: 72
+                                    color: Estilo.fondo
+                                    border.color: Estilo.borde
+                                    radius: Estilo.radioSuave
 
-                                    text: fila.modelData.incidencia
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 8
+                                        spacing: 8
 
-                                    font.bold: true
-                                    font.pixelSize:
-                                        pagina.compacto ? 13 : 16
+                                        Rectangle {
+                                            Layout.preferredWidth: 100
+                                            Layout.preferredHeight: 36
+                                            radius: Estilo.radioSuave
+                                            color: modelData.prioridad === "Crítica"
+                                                   ? Estilo.critica : Estilo.alta
+                                            Label {
+                                                anchors.centerIn: parent
+                                                text: modelData.prioridad === "Crítica"
+                                                      ? "⛔ Crítica" : "⚠ Alta"
+                                                color: modelData.prioridad === "Crítica"
+                                                       ? Estilo.criticaTexto : Estilo.altaTexto
+                                                font.family: Estilo.fuente
+                                                font.bold: true
+                                                font.pixelSize: Estilo.fuenteCuerpo
+                                            }
+                                        }
 
-                                    color: "#263238"
-                                    wrapMode: Text.WordWrap
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: modelData.incidencia
+                                                font.family: Estilo.fuente
+                                                font.bold: true
+                                                font.pixelSize: Estilo.fuenteCuerpo
+                                                color: Estilo.texto
+                                                wrapMode: Text.WordWrap
+                                            }
+                                            Label {
+                                                text: modelData.reconocida
+                                                      ? "✓ Reconocida" : "Pendiente"
+                                                font.family: Estilo.fuente
+                                                font.pixelSize: 14
+                                                color: Estilo.textoSec
+                                            }
+                                        }
+
+                                        Label {
+                                            Layout.preferredWidth: 140
+                                            text: modelData.lugar.replace("\n", " · ")
+                                            font.family: Estilo.fuente
+                                            font.pixelSize: Estilo.fuenteCuerpo
+                                            color: Estilo.texto
+                                            wrapMode: Text.WordWrap
+                                        }
+                                        Label {
+                                            Layout.preferredWidth: 100
+                                            text: modelData.desde
+                                            font.family: Estilo.fuente
+                                            font.pixelSize: Estilo.fuenteCuerpo
+                                            color: Estilo.texto
+                                        }
+                                        BotonApp {
+                                            Layout.preferredWidth: 110
+                                            text: "Ver detalle"
+                                            onClicked: {
+                                                var a = modelData
+                                                pagina.alarmaSeleccionada = a.id
+                                                detalleAlarma.incidencia = a.incidencia
+                                                detalleAlarma.lugar = a.lugar
+                                                detalleAlarma.prioridad = a.prioridad
+                                                detalleAlarma.desde = a.desde
+                                                detalleAlarma.causa = a.causa
+                                                detalleAlarma.consecuencia = a.consecuencia
+                                                detalleAlarma.actuacion = a.actuacion
+                                                detalleAlarma.reconocida = a.reconocida
+                                                detalleAlarma.invernadero = a.invernadero
+                                                detalleAlarma.open()
+                                            }
+                                        }
+                                    }
                                 }
+                            }
 
+                            Rectangle {
+                                visible: pagina.alarmas.length === 0
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 48
+                                color: Estilo.normal
+                                border.color: Estilo.normalBorde
+                                radius: Estilo.radioSuave
                                 Label {
-                                    Layout.fillWidth: true
-
-                                    text: fila.modelData.reconocida
-                                          ? "✓ Reconocida"
-                                          : "Pendiente de reconocer"
-
-                                    font.pixelSize:
-                                        pagina.compacto ? 11 : 13
-
-                                    color: fila.modelData.reconocida
-                                           ? "#59636a" : "#805a16"
-
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-                        }
-
-                        // LUGAR
-
-                        Celda {
-                            texto: fila.modelData.lugar
-                            Layout.preferredWidth: 24
-                        }
-
-                        // ACTIVACIÓN
-
-                        Celda {
-                            texto: fila.modelData.desde
-                            Layout.preferredWidth: 18
-                        }
-
-                        // VER DETALLE
-
-                        Celda {
-                            Layout.preferredWidth: 20
-
-                            Button {
-                                id: botonDetalle
-
-                                anchors.centerIn: parent
-
-                                width: parent.width - 16
-                                height: 48
-
-                                text: "Ver detalle"
-
-                                onClicked: {
-                                    pagina.alarmaSeleccionada =
-                                        pagina.alarmas.indexOf(
-                                            fila.modelData
-                                        )
-
-                                    detalleAlarma.reconocida =
-                                        fila.modelData.reconocida
-
-                                    detalleAlarma.open()
-                                }
-
-                                background: Rectangle {
-                                    radius: 5
-
-                                    color: botonDetalle.down
-                                           ? "#263238"
-                                           : botonDetalle.hovered
-                                             ? "#465a64"
-                                             : "#34454d"
-
-                                    border.color:
-                                        botonDetalle.activeFocus
-                                        ? "#90a4ae" : "#34454d"
-
-                                    border.width:
-                                        botonDetalle.activeFocus ? 2 : 1
-                                }
-
-                                contentItem: Text {
-                                    text: botonDetalle.text
-
-                                    color: "#ffffff"
+                                    anchors.fill: parent
+                                    anchors.margins: 12
+                                    text: "✓ No hay alarmas activas"
+                                    font.family: Estilo.fuente
                                     font.bold: true
-
-                                    font.pixelSize:
-                                        pagina.compacto ? 13 : 16
-
-                                    horizontalAlignment:
-                                        Text.AlignHCenter
-
-                                    verticalAlignment:
-                                        Text.AlignVCenter
+                                    font.pixelSize: Estilo.fuenteCuerpo
+                                    color: Estilo.normalTexto
+                                    verticalAlignment: Text.AlignVCenter
                                 }
                             }
+                        }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: leyendaCol.implicitHeight + 8
+
+                        ColumnLayout {
+                            id: leyendaCol
+                            anchors.left: parent.left
+                            anchors.bottom: parent.bottom
+                            spacing: 6
+                            Label {
+                                text: "Leyenda:"
+                                font.family: Estilo.fuente
+                                font.bold: true
+                                font.pixelSize: Estilo.fuenteCuerpo
+                            }
+                            FilaLeyenda { etiqueta: "Riesgo alto"; muestra: Estilo.critica }
+                            FilaLeyenda { etiqueta: "Alta"; muestra: Estilo.alta }
+                            FilaLeyenda { etiqueta: "Normal"; muestra: Estilo.normal }
+                            FilaLeyenda { etiqueta: "Sin datos"; muestra: Estilo.sinDatos }
+                        }
+
+                        BotonApp {
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            width: 140
+                            text: "Historial"
+                            principal: false
+                            onClicked: pagina.verHistorial()
                         }
                     }
                 }
             }
 
-            // MENSAJE SIN ALARMAS
+            // —— AVISOS ——
+            Item {
+                anchors.fill: parent
+                anchors.margins: 14
+                visible: pagina.pestana === 1
 
-            Rectangle {
-                visible: pagina.alarmas.length === 0
-
-                Layout.fillWidth: true
-                Layout.preferredHeight: 55
-
-                color: "#e5f1e8"
-                border.color: "#8bb49a"
-                radius: 5
-
-                Label {
+                ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 10
+                    spacing: 12
 
-                    text: "✓ No hay alarmas activas"
+                    // Tabla 1 suelo
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredHeight: 1
+                        color: Estilo.superficie
+                        border.color: Estilo.borde
+                        radius: Estilo.radio
+                        clip: false
 
-                    font.bold: true
-                    font.pixelSize: 15
-                    color: "#305b49"
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 8
 
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
+                            Label {
+                                text: "Tabla 1: Suelo — nutrientes"
+                                font.family: Estilo.fuente
+                                font.bold: true
+                                font.pixelSize: Estilo.fuenteCuerpo
+                                color: Estilo.avisoInfoTexto
+                            }
 
-            Label {
-                visible: pagina.alarmas.length > 0
+                            RowLayout {
+                                spacing: 8
+                                Layout.topMargin: 10
+                                Layout.rightMargin: 14
 
-                text: "No hay más alarmas activas"
+                                Repeater {
+                                    model: supervisor.numInvernaderos
+                                    PestanaCarpeta {
+                                        required property int index
+                                        texto: "Inv. " + (index + 1)
+                                        activa: pagina.invAvisos === index + 1
+                                        badge: pagina.contarAvisosInv(index + 1)
+                                        ancho: 110
+                                        onClicked: pagina.invAvisos = index + 1
+                                    }
+                                }
+                                Item { Layout.fillWidth: true }
+                            }
 
-                font.pixelSize: pagina.compacto ? 14 : 16
-                color: "#59636a"
-            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                color: Estilo.fondo
+                                border.color: Estilo.borde
+                                radius: Estilo.radioSuave
 
-            // INFORMACIÓN SOBRE RECONOCIMIENTO
+                                ScrollView {
+                                    id: scrollSuelo
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    clip: true
+                                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-            Rectangle {
-                Layout.fillWidth: true
+                                    ColumnLayout {
+                                        width: scrollSuelo.availableWidth
+                                        spacing: 6
 
-                Layout.preferredHeight:
-                    aviso.implicitHeight + 20
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Label {
+                                                Layout.fillWidth: true
+                                                Layout.preferredWidth: 3
+                                                text: "Aviso"
+                                                font.family: Estilo.fuente
+                                                font.bold: true
+                                            }
+                                            Label {
+                                                Layout.preferredWidth: 70
+                                                text: "Sector"
+                                                font.family: Estilo.fuente
+                                                font.bold: true
+                                                horizontalAlignment: Text.AlignHCenter
+                                            }
+                                            Label {
+                                                Layout.preferredWidth: 80
+                                                text: "Estado"
+                                                font.family: Estilo.fuente
+                                                font.bold: true
+                                                horizontalAlignment: Text.AlignHCenter
+                                            }
+                                            Label {
+                                                Layout.preferredWidth: 100
+                                                text: "Desde"
+                                                font.family: Estilo.fuente
+                                                font.bold: true
+                                                horizontalAlignment: Text.AlignHCenter
+                                            }
+                                        }
 
-                color: "#e9ecef"
-                radius: 5
+                                        Repeater {
+                                            model: pagina.avisosSuelo
+                                            FilaAviso {
+                                                required property var modelData
+                                                mensaje: modelData.mensaje
+                                                col2: "S" + modelData.sector
+                                                col3: modelData.estado
+                                                col4: modelData.desde
+                                            }
+                                        }
 
-                Label {
-                    id: aviso
+                                        Label {
+                                            visible: pagina.avisosSuelo.length === 0
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 40
+                                            text: "Sin avisos de nutrientes en este invernadero."
+                                            font.family: Estilo.fuente
+                                            font.pixelSize: Estilo.fuenteCuerpo
+                                            color: Estilo.textoSec
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
 
-                    anchors.fill: parent
-                    anchors.margins: 10
+                    // Tabla 2 humedad
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredHeight: 1
+                        color: Estilo.superficie
+                        border.color: Estilo.borde
+                        radius: Estilo.radio
 
-                    text: "Reconocer una alarma indica que el usuario " +
-                          "ha sido informado. La alarma permanecerá " +
-                          "activa hasta que se resuelva la incidencia."
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 8
 
-                    font.pixelSize: pagina.compacto ? 12 : 14
-                    color: "#59636a"
+                            Label {
+                                text: "Tabla 2: Humedad y revisión"
+                                font.family: Estilo.fuente
+                                font.bold: true
+                                font.pixelSize: Estilo.fuenteCuerpo
+                                color: Estilo.avisoInfoTexto
+                            }
 
-                    verticalAlignment: Text.AlignVCenter
-                    wrapMode: Text.WordWrap
-                }
-            }
+                            ScrollView {
+                                id: scrollOtros
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+                                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-            // LEYENDA
+                                ColumnLayout {
+                                    width: scrollOtros.availableWidth
+                                    spacing: 6
 
-            Label {
-                text: "Leyenda de estados"
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 3
+                                            text: "Aviso"
+                                            font.family: Estilo.fuente
+                                            font.bold: true
+                                        }
+                                        Label {
+                                            Layout.preferredWidth: 70
+                                            text: "Inv."
+                                            font.family: Estilo.fuente
+                                            font.bold: true
+                                            horizontalAlignment: Text.AlignHCenter
+                                        }
+                                        Label {
+                                            Layout.preferredWidth: 80
+                                            text: "Sector"
+                                            font.family: Estilo.fuente
+                                            font.bold: true
+                                            horizontalAlignment: Text.AlignHCenter
+                                        }
+                                        Label {
+                                            Layout.preferredWidth: 100
+                                            text: "Desde"
+                                            font.family: Estilo.fuente
+                                            font.bold: true
+                                            horizontalAlignment: Text.AlignHCenter
+                                        }
+                                    }
 
-                font.pixelSize: pagina.compacto ? 14 : 16
-                font.bold: true
-                color: "#263238"
-            }
+                                    Repeater {
+                                        model: pagina.avisosOtros
+                                        FilaAviso {
+                                            required property var modelData
+                                            mensaje: modelData.mensaje
+                                            col2: String(modelData.invernadero)
+                                            col3: "S" + modelData.sector
+                                            col4: modelData.desde
+                                        }
+                                    }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: pagina.compacto ? 10 : 14
+                                    Label {
+                                        visible: pagina.avisosOtros.length === 0
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 40
+                                        text: "Sin avisos de humedad ni revisión."
+                                        font.family: Estilo.fuente
+                                        font.pixelSize: Estilo.fuenteCuerpo
+                                        color: Estilo.textoSec
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                }
+                            }
+                        }
+                    }
 
-                Prioridad {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 44
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Item { Layout.fillWidth: true }
+                        BotonApp {
+                            text: pagina.verHistorialAvisos ? "Ocultar historial" : "Historial"
+                            principal: false
+                            Layout.preferredWidth: 170
+                            onClicked: pagina.verHistorialAvisos = !pagina.verHistorialAvisos
+                        }
+                    }
 
-                    texto: "✓ Normal"
-                    color: "#e5f1e8"
-                    colorTexto: "#305b49"
-                    border.color: "#8bb49a"
-                }
+                    Rectangle {
+                        visible: pagina.verHistorialAvisos
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 140
+                        color: Estilo.superficieSec
+                        border.color: Estilo.borde
+                        radius: Estilo.radioSuave
 
-                Prioridad {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 44
-
-                    texto: "⚠ Alta"
-                    color: "#fff1d5"
-                    colorTexto: "#805a16"
-                    border.color: "#d5a84d"
-                }
-
-                Prioridad {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 44
-
-                    texto: "⚠ Crítica"
-                    color: "#fce4e4"
-                    colorTexto: "#a52222"
-                    border.color: "#c62828"
-                }
-
-                Prioridad {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 44
-
-                    texto: "? Sin datos"
-                    color: "#eeeeee"
-                    colorTexto: "#626262"
-                    border.color: "#b0b0b0"
+                        ScrollView {
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            clip: true
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: 4
+                                Label {
+                                    text: "Historial de avisos"
+                                    font.family: Estilo.fuente
+                                    font.bold: true
+                                    font.pixelSize: Estilo.fuenteCuerpo
+                                }
+                                Repeater {
+                                    model: supervisor.historialAvisos
+                                    Label {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        text: modelData.desde + " · Inv. "
+                                              + modelData.invernadero + " · "
+                                              + modelData.mensaje
+                                        font.family: Estilo.fuente
+                                        font.pixelSize: 14
+                                        color: Estilo.avisoInfoTexto
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -1,24 +1,31 @@
+// DetalleAlarma.qml — causa, consecuencia y actuación (memoria 3.5).
+// Práctica S7: Dialog modal.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import INVERNADERO
+
+import "../components"
 
 Dialog {
     id: detalle
 
     property bool compacto: true
     property bool reconocida: false
+    property int invernadero: 1
 
     // INFORMACIÓN DE LA ALARMA
-    property string incidencia: "Bomba averiada"
-    property string lugar: "Invernadero 3\nBomba 1"
-    property string prioridad: "Alta"
-    property string desde: "5/12 · 08:15"
+    property string incidencia: ""
+    property string lugar: ""
+    property string prioridad: ""
+    property string desde: ""
 
-    property string causa: "Causa técnica pendiente de diagnóstico."
-    property string consecuencia: "El suministro de riego puede verse interrumpido."
-    property string actuacion: "Avisar al técnico de mantenimiento y comprobar el estado del equipo."
+    property string causa: ""
+    property string consecuencia: ""
+    property string actuacion: ""
 
     signal alarmaReconocida()
+    signal irAEquipo()
 
     anchors.centerIn: parent
 
@@ -71,35 +78,42 @@ Dialog {
             radius: 5
 
             color: detalle.prioridad === "Crítica"
-                   ? "#fce4e4"
+                   ? "#D32F2F"
                    : detalle.prioridad === "Alta"
-                     ? "#fff1d5"
-                     : "#eeeeee"
+                     ? "#FFB300"
+                     : "#CFD8DC"
 
             border.color: detalle.prioridad === "Crítica"
-                          ? "#c62828"
+                          ? "#B71C1C"
                           : detalle.prioridad === "Alta"
-                            ? "#d5a84d"
-                            : "#b0b0b0"
+                            ? "#E69B00"
+                            : "#90A4AE"
 
             Label {
                 anchors.fill: parent
                 anchors.leftMargin: 12
+                anchors.rightMargin: 12
 
                 text: detalle.prioridad === "Sin datos"
-                      ? "? Sin datos"
-                      : "⚠ Prioridad " + detalle.prioridad.toLowerCase()
+                      ? "Sin datos"
+                      : detalle.prioridad === "Crítica"
+                        ? "Prioridad crítica"
+                        : detalle.prioridad === "Alta"
+                          ? "Prioridad alta"
+                          : "Prioridad " + detalle.prioridad
 
+                font.family: Estilo.fuente
                 font.bold: true
                 font.pixelSize: 15
 
                 color: detalle.prioridad === "Crítica"
-                       ? "#a52222"
+                       ? "#ffffff"
                        : detalle.prioridad === "Alta"
-                         ? "#805a16"
+                         ? "#332300"
                          : "#626262"
 
                 verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
             }
         }
 
@@ -186,64 +200,71 @@ Dialog {
             }
         }
 
-        // BOTONES
+        // BOTONES: tres columnas iguales, texto corto y sin solaparse
         RowLayout {
             Layout.fillWidth: true
-            spacing: 16
+            spacing: 10
+
+            Button {
+                id: botonEquipo
+                Layout.fillWidth: true
+                Layout.preferredHeight: detalle.compacto ? 48 : 54
+                text: "Ver equipo"
+                onClicked: {
+                    detalle.irAEquipo()
+                    detalle.close()
+                }
+
+                background: Rectangle {
+                    color: botonEquipo.down ? "#d5dce0"
+                         : botonEquipo.hovered ? "#f2f4f5" : "#ffffff"
+                    border.color: botonEquipo.activeFocus ? "#607d8b" : "#c5cbd0"
+                    border.width: botonEquipo.activeFocus ? 2 : 1
+                    radius: 5
+                }
+                contentItem: Text {
+                    text: botonEquipo.text
+                    color: "#263238"
+                    font.family: Estilo.fuente
+                    font.pixelSize: 14
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                }
+            }
 
             Button {
                 id: botonVolver
-
-                text: "Volver"
-
                 Layout.fillWidth: true
-                Layout.preferredWidth: 1
                 Layout.preferredHeight: detalle.compacto ? 48 : 54
-
+                text: "Volver"
                 onClicked: detalle.close()
 
                 background: Rectangle {
-                    color: botonVolver.down
-                           ? "#d5dce0"
-                           : botonVolver.hovered
-                             ? "#f2f4f5"
-                             : "#ffffff"
-
-                    border.color: botonVolver.activeFocus
-                                  ? "#607d8b" : "#c5cbd0"
-
+                    color: botonVolver.down ? "#d5dce0"
+                         : botonVolver.hovered ? "#f2f4f5" : "#ffffff"
+                    border.color: botonVolver.activeFocus ? "#607d8b" : "#c5cbd0"
                     border.width: botonVolver.activeFocus ? 2 : 1
                     radius: 5
                 }
-
                 contentItem: Text {
                     text: botonVolver.text
                     color: "#263238"
-                    font.pixelSize: 15
+                    font.family: Estilo.fuente
+                    font.pixelSize: 14
                     font.bold: true
-
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
             }
 
-            Item {
-                Layout.preferredWidth: detalle.compacto ? 35 : 90
-            }
-
             Button {
                 id: botonReconocer
-
-                text: detalle.reconocida
-                      ? "Alarma reconocida"
-                      : "Reconocer alarma"
-
-                enabled: !detalle.reconocida
-
                 Layout.fillWidth: true
-                Layout.preferredWidth: 1
                 Layout.preferredHeight: detalle.compacto ? 48 : 54
-
+                text: detalle.reconocida ? "Reconocida" : "Reconocer"
+                enabled: !detalle.reconocida
                 onClicked: {
                     detalle.reconocida = true
                     detalle.alarmaReconocida()
@@ -251,32 +272,22 @@ Dialog {
                 }
 
                 background: Rectangle {
-                    color: !botonReconocer.enabled
-                           ? "#e2e5e7"
-                           : botonReconocer.down
-                             ? "#263238"
-                             : botonReconocer.hovered
-                               ? "#465a64"
-                               : "#34454d"
-
-                    border.color: botonReconocer.activeFocus
-                                  ? "#90a4ae" : "#c5cbd0"
-
+                    color: !botonReconocer.enabled ? "#e2e5e7"
+                         : botonReconocer.down ? "#263238"
+                         : botonReconocer.hovered ? "#465a64" : "#34454d"
+                    border.color: botonReconocer.activeFocus ? "#90a4ae" : "#c5cbd0"
                     border.width: botonReconocer.activeFocus ? 2 : 1
                     radius: 5
                 }
-
                 contentItem: Text {
                     text: botonReconocer.text
-
-                    color: botonReconocer.enabled
-                           ? "#ffffff" : "#68747b"
-
-                    font.pixelSize: 15
+                    color: botonReconocer.enabled ? "#ffffff" : "#68747b"
+                    font.family: Estilo.fuente
+                    font.pixelSize: 14
                     font.bold: true
-
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
                 }
             }
         }

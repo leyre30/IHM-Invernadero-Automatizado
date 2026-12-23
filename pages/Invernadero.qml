@@ -1,6 +1,11 @@
+// Invernadero.qml — detalle de un invernadero.
+// Práctica S2 (pestañas como estados) y S7 (varias vistas en una página).
+// Pestañas Ambiente / Suelo / Equipos para caber en 1024 × 600 sin
+// saturar: humedad por sector, macros, micros, pH, CE y textura.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import INVERNADERO
 
 import "../components"
 
@@ -8,218 +13,143 @@ Item {
     id: pagina
 
     property int invernaderoSeleccionado: 1
+    property var datosActuales
+    property int pestana: 0
+    property int sector: 0
 
-    property bool compacto: width < 1000 || height < 650
-    property int margen: compacto ? 16 : 24
+    property bool compacto: width < 900 || height < 520
+    property int margen: compacto ? 12 : 20
 
     signal cambiarInvernadero(int numero)
-    signal abrirRiegoClima()
-    signal abrirActuadores()
 
-    // DATOS DE DEMOSTRACIÓN
-    property var datosInvernaderos: [
-        {
-            nombre: "Tomate",
-            temperaturaInterior: "24 °C",
-            temperaturaExterior: "18 °C",
-            humedadInterior: "65 %",
-            humedadExterior: "52 %",
-            radiacion: "420 W/m²",
-            suelo: "S1: 46 % · S2: 39 %",
-            actuadores: [
-                { nombre: "Bomba", estado: "Activa" },
-                { nombre: "Válvulas", estado: "Abiertas" },
-                { nombre: "Ventanas", estado: "25 %" },
-                { nombre: "Calefacción", estado: "Inactiva" },
-                { nombre: "Mallas", estado: "50 %" }
-            ]
-        },
-        {
-            nombre: "Pimiento",
-            temperaturaInterior: "26 °C",
-            temperaturaExterior: "19 °C",
-            humedadInterior: "61 %",
-            humedadExterior: "54 %",
-            radiacion: "410 W/m²",
-            suelo: "S1: 38 % · S2: 28 %",
-            actuadores: [
-                { nombre: "Bomba", estado: "Activa" },
-                { nombre: "Válvulas", estado: "Abiertas" },
-                { nombre: "Ventanas", estado: "30 %" },
-                { nombre: "Calefacción", estado: "Inactiva" },
-                { nombre: "Mallas", estado: "50 %" }
-            ]
-        },
-        {
-            nombre: "Tomate",
-            temperaturaInterior: "23 °C",
-            temperaturaExterior: "18 °C",
-            humedadInterior: "58 %",
-            humedadExterior: "50 %",
-            radiacion: "430 W/m²",
-            suelo: "S1: 38 % · S2: 28 %",
-            actuadores: [
-                { nombre: "Bomba", estado: "Averiada" },
-                { nombre: "Válvulas", estado: "Abiertas" },
-                { nombre: "Ventanas", estado: "30 %" },
-                { nombre: "Calefacción", estado: "Inactiva" },
-                { nombre: "Mallas", estado: "50 %" }
-            ]
-        }
-    ]
-
-    property var datosActuales:
-        datosInvernaderos[invernaderoSeleccionado - 1]
-
-    // Comprobar disponibilidad de una lectura
     function datoDisponible(valor) {
-        return valor !== undefined
-                && valor !== null
-                && valor !== ""
-                && valor !== "Sin datos"
+        return valor !== undefined && valor !== null
+                && valor !== "" && valor !== "Sin datos"
     }
 
-    // FONDO GENERAL
+    property var sectorActual: {
+        if (!datosActuales || !datosActuales.sectores)
+            return null
+        return datosActuales.sectores[sector]
+    }
+
     Rectangle {
         anchors.fill: parent
-        color: "#f4f5f6"
+        color: Estilo.fondo
     }
 
     ScrollView {
         id: scroll
-
         anchors.fill: parent
         anchors.margins: pagina.margen
         clip: true
-
         contentWidth: availableWidth
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
             width: scroll.availableWidth
-            spacing: pagina.compacto ? 10 : 16
+            spacing: pagina.compacto ? 8 : 12
 
-            // TÍTULO
             Label {
-                text: "Invernadero " +
-                      pagina.invernaderoSeleccionado +
-                      " · " + pagina.datosActuales.nombre
-
-                font.pixelSize: pagina.compacto ? 24 : 29
+                text: "Invernadero " + pagina.invernaderoSeleccionado
+                      + " · " + (pagina.datosActuales ? pagina.datosActuales.cultivo : "")
+                font.family: Estilo.fuente
+                font.pixelSize: pagina.compacto ? 22 : 28
                 font.bold: true
-                color: "#263238"
+                color: Estilo.texto
             }
 
-            // SELECTOR DE INVERNADERO
             SelectorInvernadero {
                 seleccionado: pagina.invernaderoSeleccionado
                 compacto: pagina.compacto
-
                 onInvernaderoCambiado: function(numero) {
                     pagina.cambiarInvernadero(numero)
                 }
             }
 
-            // VARIABLES AMBIENTALES
-            GridLayout {
+            Label {
                 Layout.fillWidth: true
+                text: !pagina.datosActuales ? ""
+                      : pagina.datosActuales.sinDatos
+                        ? "? Sin conexión · lecturas no disponibles"
+                        : "Riego: " + pagina.datosActuales.modoRiego
+                          + " · " + pagina.datosActuales.estadoRiego
+                font.family: Estilo.fuente
+                font.bold: true
+                font.pixelSize: Estilo.fuenteCuerpo
+                color: Estilo.texto
+                wrapMode: Text.WordWrap
+            }
 
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Repeater {
+                    model: ["Ambiente", "Suelo", "Equipos"]
+                    BotonApp {
+                        required property string modelData
+                        required property int index
+                        text: modelData
+                        principal: pagina.pestana === index
+                        Layout.fillWidth: true
+                        onClicked: pagina.pestana = index
+                    }
+                }
+            }
+
+            // ── AMBIENTE ──────────────────────────────────────────────
+            GridLayout {
+                visible: pagina.pestana === 0
+                Layout.fillWidth: true
                 columns: 3
-                columnSpacing: pagina.compacto ? 10 : 14
-                rowSpacing: pagina.compacto ? 10 : 12
+                columnSpacing: 8
+                rowSpacing: 8
 
                 Repeater {
                     model: [
-                        {
-                            nombre: "Temperatura interior",
-                            valor: pagina.datosActuales.temperaturaInterior
-                        },
-                        {
-                            nombre: "Temperatura exterior",
-                            valor: pagina.datosActuales.temperaturaExterior
-                        },
-                        {
-                            nombre: "Humedad interior",
-                            valor: pagina.datosActuales.humedadInterior
-                        },
-                        {
-                            nombre: "Humedad exterior",
-                            valor: pagina.datosActuales.humedadExterior
-                        },
-                        {
-                            nombre: "Radiación solar",
-                            valor: pagina.datosActuales.radiacion
-                        },
-                        {
-                            nombre: "Humedad del suelo",
-                            valor: pagina.datosActuales.suelo
-                        }
+                        { nombre: "Temp. interior", clave: "temperaturaInterior" },
+                        { nombre: "Hum. interior", clave: "humedadInterior" },
+                        { nombre: "Radiación", clave: "radiacion" },
+                        { nombre: "Temp. exterior", clave: "temperaturaExterior" },
+                        { nombre: "Hum. exterior", clave: "humedadExterior" },
+                        { nombre: "Suelo S1 / S2", clave: "suelo" }
                     ]
 
                     delegate: Rectangle {
-                        id: variable
-
                         required property var modelData
-
-                        property bool disponible:
-                            pagina.datoDisponible(modelData.valor)
-
                         Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.preferredWidth: 1
-
-                        Layout.preferredHeight:
-                            pagina.compacto ? 78 : 105
-
-                        color: variable.disponible
-                               ? "#ffffff" : "#eeeeee"
-
-                        border.color: variable.disponible
-                                      ? "#c5cbd0" : "#b0b0b0"
-
-                        radius: 7
+                        Layout.preferredHeight: pagina.compacto ? 78 : 96
+                        color: Estilo.superficie
+                        border.color: Estilo.borde
+                        radius: Estilo.radio
 
                         ColumnLayout {
                             anchors.fill: parent
-                            anchors.margins:
-                                pagina.compacto ? 10 : 14
-
-                            spacing: pagina.compacto ? 4 : 8
-
+                            anchors.margins: 10
                             Label {
-                                Layout.fillWidth: true
-
-                                text: variable.modelData.nombre
-
-                                font.pixelSize:
-                                    pagina.compacto ? 12 : 14
-
-                                font.bold: true
-                                color: "#59636a"
-                                wrapMode: Text.WordWrap
+                                text: modelData.nombre
+                                font.family: Estilo.fuente
+                                font.pixelSize: Estilo.fuenteCuerpo
+                                color: Estilo.textoSec
                             }
-
                             Label {
                                 Layout.fillWidth: true
-
-                                text: variable.disponible
-                                      ? variable.modelData.valor
-                                      : "? Sin datos"
-
-                                font.pixelSize:
-                                    !variable.disponible
-                                    ? (pagina.compacto ? 15 : 19)
-                                    : pagina.compacto
-                                      ? (variable.modelData.nombre ===
-                                         "Humedad del suelo" ? 16 : 21)
-                                      : (variable.modelData.nombre ===
-                                         "Humedad del suelo" ? 21 : 25)
-
+                                text: {
+                                    if (!pagina.datosActuales)
+                                        return "? Sin datos"
+                                    if (modelData.clave === "suelo") {
+                                        var s1 = pagina.datosActuales.suelo1 || "—"
+                                        var s2 = pagina.datosActuales.suelo2 || "—"
+                                        return s1 + "  ·  " + s2
+                                    }
+                                    var v = pagina.datosActuales[modelData.clave]
+                                    return pagina.datoDisponible(v) ? v : "? Sin datos"
+                                }
+                                font.family: Estilo.fuente
+                                font.pixelSize: pagina.compacto ? 18 : 22
                                 font.bold: true
-
-                                color: variable.disponible
-                                       ? "#263238" : "#626262"
-
+                                color: Estilo.texto
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -227,119 +157,174 @@ Item {
                 }
             }
 
-            // ESTADO DE LOS ACTUADORES
-            Rectangle {
+            // ── SUELO: sectores, macros y micros ──────────────────────
+            ColumnLayout {
+                visible: pagina.pestana === 1
                 Layout.fillWidth: true
+                spacing: 8
 
-                Layout.preferredHeight:
-                    pagina.compacto ? 115 : 155
+                Label {
+                    Layout.fillWidth: true
+                    text: "Consulta de suelo. Los umbrales y el riego se cambian en Ajustes."
+                    font.family: Estilo.fuente
+                    font.pixelSize: Estilo.fuenteCuerpo
+                    color: Estilo.textoSec
+                    wrapMode: Text.WordWrap
+                }
 
-                color: "#ffffff"
-                border.color: "#c5cbd0"
-                radius: 7
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins:
-                        pagina.compacto ? 10 : 14
-
-                    spacing: pagina.compacto ? 8 : 16
-
-                    Label {
-                        text: "Estado de actuadores"
-
-                        font.pixelSize:
-                            pagina.compacto ? 17 : 20
-
-                        font.bold: true
-                        color: "#263238"
+                RowLayout {
+                    Repeater {
+                        model: ["Sector 1", "Sector 2"]
+                        BotonApp {
+                            required property string modelData
+                            required property int index
+                            text: modelData
+                            principal: pagina.sector === index
+                            Layout.preferredWidth: 140
+                            onClicked: pagina.sector = index
+                        }
                     }
+                }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: resumenSuelo.implicitHeight + 20
+                    color: Estilo.superficie
+                    border.color: Estilo.borde
+                    radius: Estilo.radio
+
+                    GridLayout {
+                        id: resumenSuelo
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        columns: pagina.compacto ? 2 : 4
 
                         Repeater {
-                            model: pagina.datosActuales.actuadores
+                            model: pagina.sectorActual ? [
+                                { t: "Humedad", v: pagina.sectorActual.humedad
+                                      || "? Sin datos",
+                                  e: pagina.sectorActual.estadoHumedad },
+                                { t: "Textura", v: pagina.sectorActual.textura, e: "" },
+                                { t: "pH", v: pagina.sectorActual.ph, e: "" },
+                                { t: "CE", v: pagina.sectorActual.ce, e: "" }
+                            ] : []
 
                             delegate: ColumnLayout {
-                                id: equipo
-
                                 required property var modelData
-
-                                property bool averiado:
-                                    modelData.estado === "Averiada"
-                                    || modelData.estado === "Averiado"
-
-                                property bool sinDatos:
-                                    !pagina.datoDisponible(modelData.estado)
-
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                Layout.preferredWidth: 1
-
-                                spacing: 5
-
                                 Label {
-                                    Layout.fillWidth: true
-
-                                    text: equipo.modelData.nombre
-
-                                    font.pixelSize:
-                                        pagina.compacto ? 12 : 14
-
-                                    font.bold: true
-                                    color: "#263238"
-                                    wrapMode: Text.WordWrap
+                                    text: modelData.t
+                                    font.family: Estilo.fuente
+                                    font.pixelSize: Estilo.fuenteCuerpo
+                                    color: Estilo.textoSec
                                 }
+                                Label {
+                                    text: modelData.v
+                                    font.family: Estilo.fuente
+                                    font.bold: true
+                                    font.pixelSize: 20
+                                    color: modelData.e === "Baja"
+                                           ? Estilo.aviso : Estilo.texto
+                                }
+                                Label {
+                                    visible: modelData.e !== ""
+                                    text: modelData.e
+                                    font.family: Estilo.fuente
+                                    font.pixelSize: Estilo.fuenteCuerpo
+                                    color: Estilo.textoSec
+                                }
+                            }
+                        }
+                    }
+                }
 
-                                Rectangle {
-                                    Layout.fillWidth: true
+                Label {
+                    text: "Macronutrientes"
+                    font.family: Estilo.fuente
+                    font.bold: true
+                    font.pixelSize: 18
+                    color: Estilo.texto
+                }
 
-                                    Layout.preferredHeight:
-                                        pagina.compacto ? 34 : 40
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: pagina.compacto ? 2 : 3
+                    columnSpacing: 8
+                    rowSpacing: 8
 
-                                    radius: 4
+                    Repeater {
+                        model: pagina.sectorActual ? pagina.sectorActual.macros : []
+                        delegate: Rectangle {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 72
+                            color: modelData.estado === "Adecuado"
+                                   ? Estilo.superficie : "#FFF8E1"
+                            border.color: modelData.estado === "Adecuado"
+                                          ? Estilo.borde : Estilo.altaBorde
+                            radius: Estilo.radio
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                Label {
+                                    text: modelData.nombre
+                                    font.family: Estilo.fuente
+                                    font.pixelSize: Estilo.fuenteCuerpo
+                                    color: Estilo.textoSec
+                                }
+                                Label {
+                                    text: modelData.valor + " " + modelData.unidad
+                                          + " · " + modelData.estado
+                                    font.family: Estilo.fuente
+                                    font.bold: true
+                                    font.pixelSize: Estilo.fuenteCuerpo
+                                    color: Estilo.texto
+                                }
+                            }
+                        }
+                    }
+                }
 
-                                    color: equipo.averiado
-                                           ? "#fff1d5"
-                                           : equipo.sinDatos
-                                             ? "#eeeeee"
-                                             : "#f4f5f6"
+                Label {
+                    text: "Micronutrientes"
+                    font.family: Estilo.fuente
+                    font.bold: true
+                    font.pixelSize: 18
+                    color: Estilo.texto
+                }
 
-                                    border.color: equipo.averiado
-                                                  ? "#d5a84d"
-                                                  : "#dce0e3"
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: pagina.compacto ? 2 : 3
+                    columnSpacing: 8
+                    rowSpacing: 8
 
-                                    Label {
-                                        anchors.fill: parent
-                                        anchors.margins: 4
-
-                                        text: equipo.averiado
-                                              ? "⚠ " + equipo.modelData.estado
-                                              : equipo.sinDatos
-                                                ? "? Sin datos"
-                                                : equipo.modelData.estado
-
-                                        font.pixelSize:
-                                            pagina.compacto ? 12 : 15
-
-                                        font.bold: equipo.averiado
-
-                                        color: equipo.averiado
-                                               ? "#805a16"
-                                               : equipo.sinDatos
-                                                 ? "#626262"
-                                                 : "#263238"
-
-                                        horizontalAlignment:
-                                            Text.AlignHCenter
-
-                                        verticalAlignment:
-                                            Text.AlignVCenter
-
-                                        wrapMode: Text.WordWrap
-                                    }
+                    Repeater {
+                        model: pagina.sectorActual ? pagina.sectorActual.micros : []
+                        delegate: Rectangle {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 72
+                            color: modelData.estado === "Adecuado"
+                                   ? Estilo.superficie : "#FFF8E1"
+                            border.color: modelData.estado === "Adecuado"
+                                          ? Estilo.borde : Estilo.altaBorde
+                            radius: Estilo.radio
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                Label {
+                                    text: modelData.nombre
+                                    font.family: Estilo.fuente
+                                    font.pixelSize: Estilo.fuenteCuerpo
+                                    color: Estilo.textoSec
+                                }
+                                Label {
+                                    text: modelData.valor + " " + modelData.unidad
+                                          + " · " + modelData.estado
+                                    font.family: Estilo.fuente
+                                    font.bold: true
+                                    font.pixelSize: Estilo.fuenteCuerpo
+                                    color: Estilo.texto
                                 }
                             }
                         }
@@ -347,60 +332,46 @@ Item {
                 }
             }
 
-            // ACCESOS DIRECTOS
-            RowLayout {
+            // ── EQUIPOS ───────────────────────────────────────────────
+            Rectangle {
+                visible: pagina.pestana === 2
                 Layout.fillWidth: true
-                spacing: 12
+                Layout.preferredHeight: listaEquipos.implicitHeight + 24
+                color: Estilo.superficie
+                border.color: Estilo.borde
+                radius: Estilo.radio
 
-                Repeater {
-                    model: ["Riego y clima", "Actuadores"]
+                ColumnLayout {
+                    id: listaEquipos
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 12
+                    spacing: 8
 
-                    delegate: Button {
-                        id: botonAcceso
-
-                        required property int index
-                        required property string modelData
-
-                        text: modelData
-
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-
-                        Layout.preferredHeight:
-                            pagina.compacto ? 48 : 50
-
-                        onClicked: {
-                            if (index === 0)
-                                pagina.abrirRiegoClima()
-                            else
-                                pagina.abrirActuadores()
-                        }
-
-                        background: Rectangle {
-                            radius: 5
-
-                            color: botonAcceso.down
-                                   ? "#263238"
-                                   : botonAcceso.hovered
-                                     ? "#465a64"
-                                     : "#34454d"
-
-                            border.color: botonAcceso.activeFocus
-                                          ? "#90a4ae"
-                                          : "#34454d"
-
-                            border.width:
-                                botonAcceso.activeFocus ? 2 : 1
-                        }
-
-                        contentItem: Text {
-                            text: botonAcceso.text
-                            color: "#ffffff"
-                            font.bold: true
-                            font.pixelSize: 14
-
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                    Repeater {
+                        model: pagina.datosActuales
+                               ? pagina.datosActuales.listaEquipos : []
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.nombre
+                                font.family: Estilo.fuente
+                                font.bold: true
+                                font.pixelSize: Estilo.fuenteCuerpo
+                                color: Estilo.texto
+                            }
+                            Label {
+                                text: modelData.disponible
+                                      ? ((modelData.averiado ? "⚠ " : "")
+                                         + modelData.estado + " · " + modelData.modo)
+                                      : "? Sin datos"
+                                font.family: Estilo.fuente
+                                font.pixelSize: Estilo.fuenteCuerpo
+                                color: modelData.averiado ? Estilo.aviso : Estilo.texto
+                            }
                         }
                     }
                 }
