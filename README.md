@@ -1,4 +1,3 @@
-
 # Invernadero automatizado – Proyecto IHM
 
 ## Descripción del proyecto
@@ -25,6 +24,7 @@ y del técnico de automatización.
 
 - Qt 6.10.
 - Qt Quick y QML.
+- Qt SQL (SQLite).
 - C++.
 - CMake.
 - Qt Creator.
@@ -41,11 +41,21 @@ entornos de utilización:
 
 ## Estructura del proyecto
 
+- main.cpp: crea el simulador y la lógica, y carga la interfaz.
 - Main.qml: ventana principal y navegación.
-- main.cpp: punto de entrada de la aplicación.
-- CMakeLists.txt: configuración de compilación.
 - components/: componentes gráficos reutilizables.
 - pages/: pantallas de la aplicación.
+- src/Supervisor: lógica en C++. Lee el simulador, aplica el
+  control automático y detecta las alarmas.
+- src/Historico: guarda incidencias, eventos, medidas y ajustes
+  en un fichero SQLite.
+- simulador/SimuladorInvernadero: simulador **provisional** hecho
+  por el grupo.
+- CMakeLists.txt: configuración de compilación.
+
+La clase Supervisor es la única que habla con el simulador. Para
+usar otro simulador solo hay que adaptar esa clase y la ventana
+PanelSimulador.qml.
 
 ## Instrucciones de compilación y ejecución
 
@@ -58,15 +68,27 @@ entornos de utilización:
 7. Compilar y ejecutar la aplicación mediante
    el botón Run o Ctrl + R.
 
-## Estado del desarrollo
+## Cómo provocar los fallos
 
-Actualmente se dispone de un prototipo navegable
-con las siete pantallas principales implementadas
-en QML y datos de demostración.
+Al ejecutar la aplicación se abre también la ventana
+«Simulador · provocar fallos» (si se cierra, vuelve con F2).
+Se elige el invernadero y se activa el fallo:
 
-Queda pendiente la integración con el simulador C++,
-el almacenamiento persistente del histórico de
-incidencias y la evaluación con usuarios.
+| Fallo | Qué debe pasar |
+|---|---|
+| Helada | En unos 30 segundos la temperatura baja de 2 °C y salta una alarma crítica. |
+| Bomba averiada | Alarma alta. La bomba se para y su control se bloquea. |
+| Sensor sin datos | Alarma alta. La temperatura interior muestra «Sin datos». |
+| Corte de agua | Alarma crítica. El riego aparece como interrumpido. |
+
+Al desactivar el fallo, la alarma desaparece y queda como
+«Finalizada» en el histórico de incidencias.
+
+## Dónde se guarda el histórico
+
+En el fichero historico.sqlite, dentro de la carpeta de datos del
+usuario. La ruta exacta aparece en la consola de Qt Creator al
+iniciar la aplicación.
 
 ## Mejoras de usabilidad e interfaz
 
@@ -87,15 +109,16 @@ mejoras:
 
 ## Estado actual del desarrollo
 
-La interfaz QML está implementada y permite navegar entre
-las siete pantallas y realizar operaciones con datos de
-demostración.
+La aplicación está conectada a un simulador provisional y responde
+a los cuatro fallos.
 
 Quedan pendientes:
 
-- Integración con el simulador mediante C++.
-- Sincronización de datos entre pantallas.
-- Almacenamiento persistente de históricos.
-- Validación final en ambas resoluciones.
-- Pruebas de los cuatro escenarios de fallo.
+- Sustituir el simulador provisional por el de la asignatura.
 - Evaluación con usuarios.
+
+## Uso de herramientas de IA
+
+Se ha utilizado Claude (Anthropic) para programar el simulador
+provisional, las clases Supervisor e Historico, la ventana
+PanelSimulador.qml y la conexión de las pantallas QML con C++.
