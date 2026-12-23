@@ -1,27 +1,33 @@
+// Navegacion.qml — menú lateral permanente (RNF-08).
+// Práctica S2 (Repeater) y S7 (navegación entre vistas).
+// La rueda de configuración queda abajo a la izquierda, como pidió el grupo.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import INVERNADERO
 
 Rectangle {
     id: navegacion
 
-    color: "#e9ecef"
+    color: Estilo.navegacion
 
     property int currentIndex: 0
+    property bool compacto: true
 
     signal pageSelected(int index)
+    signal configuracionPedida()
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 12
-        spacing: 10
+        anchors.margins: 10
+        spacing: 8
 
         Label {
-            text: "NAVEGACIÓN"
+            text: "MENÚ"
+            font.family: Estilo.fuente
             font.bold: true
-            font.pixelSize: 13
-            color: "#59636a"
-            Layout.bottomMargin: 5
+            font.pixelSize: Estilo.fuenteCuerpo
+            color: Estilo.textoSec
         }
 
         Repeater {
@@ -31,8 +37,8 @@ Rectangle {
                 "Riego y clima",
                 "Actuadores",
                 "Alarmas",
-                "Históricos ambientales",
-                "Histórico incidencias"
+                "Históricos",
+                "Historial alarmas"
             ]
 
             Button {
@@ -45,69 +51,68 @@ Rectangle {
                     navegacion.currentIndex === index
 
                 Layout.fillWidth: true
-                Layout.preferredHeight: 55
+                Layout.preferredHeight: navegacion.compacto ? 48 : 54
                 Layout.minimumHeight: 48
 
                 text: modelData
-
-                onClicked: {
-                    navegacion.pageSelected(index)
-                }
+                onClicked: navegacion.pageSelected(index)
 
                 background: Rectangle {
-                    radius: 5
-
-                    color: boton.seleccionado
-                           ? "#34454d"
-                           : boton.down
-                             ? "#d5dce0"
-                             : boton.hovered
-                               ? "#f2f4f5"
-                               : "#ffffff"
-
-                    border.color: boton.activeFocus
-                                  ? "#607d8b"
-                                  : boton.seleccionado
-                                    ? "#34454d"
-                                    : "#c5cbd0"
-
+                    radius: Estilo.radio
+                    color: boton.seleccionado ? Estilo.estructura
+                           : boton.down ? "#D5DCE0"
+                           : boton.hovered ? "#F2F4F5"
+                           : Estilo.superficie
+                    border.color: boton.activeFocus ? "#607D8B"
+                                  : boton.seleccionado ? Estilo.estructura
+                                  : Estilo.borde
                     border.width: boton.activeFocus ? 2 : 1
-
-                    Rectangle {
-                        visible: boton.seleccionado
-
-                        anchors.left: parent.left
-                        anchors.leftMargin: 4
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        width: 4
-                        height: parent.height - 16
-                        radius: 2
-
-                        color: "#ffffff"
-                    }
                 }
 
                 contentItem: Text {
                     text: boton.text
-
-                    color: boton.seleccionado
-                           ? "#ffffff"
-                           : "#263238"
-
-                    font.pixelSize: 14
+                    color: boton.seleccionado ? Estilo.textoSobreOsc : Estilo.texto
+                    font.family: Estilo.fuente
+                    font.pixelSize: Estilo.fuenteCuerpo
                     font.bold: true
-
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
-
                     wrapMode: Text.WordWrap
                 }
             }
         }
 
-        Item {
-            Layout.fillHeight: true
+        Item { Layout.fillHeight: true }
+
+        // Configuración: abajo a la izquierda
+        Button {
+            id: botonAjustes
+
+            Layout.fillWidth: true
+            Layout.preferredHeight: 48
+
+            text: "⚙  Ajustes"
+            Accessible.name: "Configuración"
+            onClicked: navegacion.configuracionPedida()
+
+            background: Rectangle {
+                radius: Estilo.radio
+                color: navegacion.currentIndex === 7 ? Estilo.estructura
+                       : botonAjustes.down ? "#D5DCE0"
+                       : Estilo.superficie
+                border.color: Estilo.borde
+            }
+
+            contentItem: Text {
+                text: botonAjustes.text
+                color: navegacion.currentIndex === 7
+                       ? Estilo.textoSobreOsc : Estilo.texto
+                font.family: Estilo.fuente
+                font.pixelSize: Estilo.fuenteCuerpo
+                font.bold: true
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
         }
     }
 
@@ -115,6 +120,6 @@ Rectangle {
         anchors.right: parent.right
         height: parent.height
         width: 1
-        color: "#c5cbd0"
+        color: Estilo.borde
     }
 }

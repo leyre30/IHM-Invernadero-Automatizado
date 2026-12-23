@@ -1,6 +1,9 @@
+// TarjetaInvernadero.qml — resumen de un invernadero en Principal.
+// Práctica S2: propiedades y estados visuales (normal / alarma / sin datos).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import INVERNADERO
 
 Rectangle {
     id: tarjeta
@@ -8,7 +11,7 @@ Rectangle {
     property var datos
     property bool compacto: false
 
-    // Estados preparados para el simulador
+    // Estados recibidos del simulador
     property bool critica: datos.critica === true
     property bool sinDatos: datos.sinDatos === true
     property bool temperaturaDisponible:
@@ -21,7 +24,7 @@ Rectangle {
     Layout.fillWidth: true
     Layout.minimumWidth: 0
     Layout.preferredWidth: 1
-    Layout.preferredHeight: compacto ? 350 : 430
+    Layout.preferredHeight: compacto ? 400 : 460
 
     color: "#ffffff"
     border.color: "#c5cbd0"
@@ -57,20 +60,20 @@ Rectangle {
             radius: 6
 
             color: tarjeta.critica
-                   ? "#fce4e4"
+                   ? "#D32F2F"
                    : tarjeta.datos.averia
-                     ? "#fff1d5"
+                     ? "#FFB300"
                      : tarjeta.sinDatos
-                       ? "#eeeeee"
-                       : "#e5f1e8"
+                       ? "#CFD8DC"
+                       : "#C8E6C9"
 
             border.color: tarjeta.critica
-                          ? "#c62828"
+                          ? "#B71C1C"
                           : tarjeta.datos.averia
-                            ? "#d5a84d"
+                            ? "#E69B00"
                             : tarjeta.sinDatos
-                              ? "#b0b0b0"
-                              : "#8bb49a"
+                              ? "#90A4AE"
+                              : "#81C784"
 
             Label {
                 anchors.fill: parent
@@ -90,12 +93,12 @@ Rectangle {
                     tarjeta.compacto ? 13 : 15
 
                 color: tarjeta.critica
-                       ? "#a52222"
+                       ? "#ffffff"
                        : tarjeta.datos.averia
-                         ? "#805a16"
+                         ? "#332300"
                          : tarjeta.sinDatos
                            ? "#626262"
-                           : "#305b49"
+                           : "#1B5E20"
 
                 verticalAlignment: Text.AlignVCenter
             }
@@ -118,7 +121,7 @@ Rectangle {
 
             Label {
                 text: tarjeta.temperaturaDisponible
-                      ? tarjeta.datos.temperatura
+                      ? tarjeta.datos.temperaturaInterior
                       : "— °C"
 
                 font.pixelSize: tarjeta.compacto ? 24 : 29
@@ -130,7 +133,7 @@ Rectangle {
 
             Label {
                 visible: !tarjeta.temperaturaDisponible
-                text: "Sensor sin datos"
+                text: tarjeta.sinDatos ? "Sin conexión" : "Sensor sin datos"
                 font.pixelSize: 12
                 color: "#626262"
             }
@@ -149,7 +152,7 @@ Rectangle {
 
             Label {
                 text: tarjeta.humedadDisponible
-                      ? tarjeta.datos.humedad
+                      ? tarjeta.datos.humedadInterior
                       : "— %"
 
                 font.pixelSize: tarjeta.compacto ? 24 : 29
@@ -161,7 +164,7 @@ Rectangle {
 
             Label {
                 visible: !tarjeta.humedadDisponible
-                text: "Sensor sin datos"
+                text: tarjeta.sinDatos ? "Sin conexión" : "Sensor sin datos"
                 font.pixelSize: 12
                 color: "#626262"
             }
@@ -178,10 +181,14 @@ Rectangle {
         Label {
             Layout.fillWidth: true
 
-            text: "Riego: " + tarjeta.datos.riego
+            text: "Riego: " + (tarjeta.datos.sinDatos ? "Sin datos" : tarjeta.datos.modoRiego)
+                  + "\n" + (tarjeta.datos.estadoRiego === "Regando" ? "● " : "")
+                  + tarjeta.datos.estadoRiego
             font.pixelSize: tarjeta.compacto ? 12 : 14
             font.bold: true
-            color: "#263238"
+            color: tarjeta.datos.estadoRiego === "Interrumpido"
+                   ? (tarjeta.critica ? "#B71C1C" : "#795000")
+                   : tarjeta.datos.estadoRiego === "Regando" ? "#1B5E20" : "#263238"
             wrapMode: Text.WordWrap
         }
 
@@ -189,13 +196,14 @@ Rectangle {
         Label {
             Layout.fillWidth: true
 
-            text: "Equipos: " + tarjeta.datos.equipos
+            text: (tarjeta.critica || tarjeta.datos.averia ? "⚠ " : "Equipos: ") + ((tarjeta.critica || tarjeta.datos.averia) ? tarjeta.datos.incidencia : tarjeta.datos.equipos)
+            font.bold: tarjeta.critica || tarjeta.datos.averia
             font.pixelSize: tarjeta.compacto ? 12 : 14
 
             color: tarjeta.critica
-                   ? "#a52222"
+                   ? "#B71C1C"
                    : tarjeta.datos.averia
-                     ? "#805a16"
+                     ? "#332300"
                      : "#263238"
 
             wrapMode: Text.WordWrap
